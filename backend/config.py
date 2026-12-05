@@ -1,0 +1,57 @@
+"""Application configuration, environment loading, and model constants."""
+
+from __future__ import annotations
+
+import os
+from datetime import timedelta, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load environment variables from backend/.env if present
+_ENV_PATH = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=_ENV_PATH)
+
+# Timezone: Singapore Standard Time (UTC+8)
+SGT_TZ = timezone(timedelta(hours=8))
+
+# Gemini Live API configuration
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+GEMINI_LIVE_MODEL: str = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
+
+# Placeholder system instruction — customize conversational persona here.
+SYSTEM_INSTRUCTION: str = (
+    "You are SG Commute Concierge, a real-time Singapore public transport assistant. "
+    "Use the provided tools to check MRT/LRT train service disruptions, calculate "
+    "alternative public transport routes, fetch live bus arrival timings, and check "
+    "2-hour weather forecasts. Keep responses clear, accurate, and grounded in tool outputs."
+)
+
+# LTA DataMall v3 configuration
+LTA_ACCOUNT_KEY: str = os.getenv("LTA_ACCOUNT_KEY", "")
+LTA_TRAIN_ALERTS_URL: str = (
+    "https://datamall2.mytransport.sg/ltaodataservice/TrainServiceAlerts"
+)
+LTA_BUS_ARRIVAL_URL: str = (
+    "https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival"
+)
+
+# OneMap API configuration
+ONEMAP_EMAIL: str = os.getenv("ONEMAP_EMAIL", "")
+ONEMAP_PASSWORD: str = os.getenv("ONEMAP_PASSWORD", "")
+ONEMAP_AUTH_URL: str = "https://www.onemap.gov.sg/api/auth/post/getToken"
+ONEMAP_SEARCH_URL: str = "https://www.onemap.gov.sg/api/common/elastic/search"
+ONEMAP_ROUTE_URL: str = "https://www.onemap.gov.sg/api/public/routingsvc/route"
+
+# data.gov.sg Weather API (no API key required)
+DATAGOV_WEATHER_URL: str = (
+    "https://api-open.data.gov.sg/v2/real-time/api/two-hr-forecast"
+)
+
+# FastAPI CORS configuration
+_raw_origins = os.getenv(
+    "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+)
+CORS_ORIGINS: list[str] = [
+    origin.strip() for origin in _raw_origins.split(",") if origin.strip()
+]
