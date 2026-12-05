@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from config import CORS_ORIGINS, GEMINI_LIVE_MODEL
@@ -60,6 +63,12 @@ class SimulateDisruptionRequest(BaseModel):
     )
 
 
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    """Lightweight Cloud Run liveness check."""
+    return {"status": "ok"}
+
+
 @app.get("/api/health")
 async def health_check() -> dict[str, Any]:
     """Return service health and current train disruption summary."""
@@ -90,3 +99,22 @@ async def simulate_disruption_endpoint(
 async def live_websocket_endpoint(websocket: WebSocket) -> None:
     """Bidirectional WebSocket bridge for Gemini Live audio and tool UI updates."""
     await handle_live_websocket(websocket)
+
+
+_FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if _FRONTEND_DIST.is_dir():
+    _assets_dir = _FRONTEND_DIST / "assets"
+    if _assets_dir.is_dir():
+        app.mount(
+            "/assets",
+            StaticFiles(directory=str(_assets_dir)),
+            name="frontend-assets",
+        )
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str) -> FileResponse:
+        """Serve built React SPA files for Cloud Run single-service hosting."""
+        candidate = _FRONTEND_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_FRONTEND_DIST / "index.html"))
