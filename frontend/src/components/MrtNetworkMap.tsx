@@ -544,8 +544,8 @@ export function MrtNetworkMap({
     ? STATION_MAP.get(hoveredStation) ?? null
     : null;
   const activeInspectNode = hoveredNode ?? inspectedNode;
-  const activeInspectCrowd = activeInspectNode
-    ? crowdByStation.get(activeInspectNode.name.toLowerCase()) ?? null
+  const inspectedCrowd = inspectedNode
+    ? crowdByStation.get(inspectedNode.name.toLowerCase()) ?? null
     : null;
 
   return (
