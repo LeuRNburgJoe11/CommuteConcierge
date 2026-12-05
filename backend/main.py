@@ -19,7 +19,9 @@ from transport_tools import (
     check_train_disruptions,
     clear_disruption_simulation,
     close_http_client,
+    confirm_localized_delay,
     get_alternative_route,
+    get_bus_arrivals,
     get_localized_delays,
     report_localized_delay,
     simulate_disruption,
@@ -123,6 +125,24 @@ async def create_crowd_report_endpoint(
         station_name=payload.station_name,
         delay_minutes=payload.delay_minutes,
         note=payload.note,
+    )
+
+
+@app.post("/api/crowd-reports/{report_id}/confirm")
+async def confirm_crowd_report_endpoint(report_id: str) -> dict[str, Any]:
+    """Upvote/confirm an active crowdsourced localized delay."""
+    return await confirm_localized_delay(report_id)
+
+
+@app.get("/api/bus-arrivals")
+async def bus_arrivals_endpoint(
+    bus_stop_code: str,
+    service_no: str | None = None,
+) -> dict[str, Any]:
+    """Direct LTA DataMall v3 bus arrival lookup for pinned quick-stop buttons."""
+    return await get_bus_arrivals(
+        bus_stop_code=bus_stop_code,
+        service_no=service_no,
     )
 
 

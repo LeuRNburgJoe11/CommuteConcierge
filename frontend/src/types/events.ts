@@ -15,6 +15,7 @@ export interface LocalizedDelayReport {
   station_name: string;
   delay_minutes: number;
   remaining_minutes: number;
+  confirm_count?: number;
   note: string;
   created_at: string;
   expires_at: string;

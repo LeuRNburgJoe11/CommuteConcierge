@@ -553,6 +553,7 @@ async def report_localized_delay(
         "station_name": station_name.strip(),
         "delay_minutes": mins,
         "remaining_minutes": mins,
+        "confirm_count": 1,
         "note": note.strip() or f"Commuter-reported ~{mins} min localized delay",
         "created_at": now.isoformat(),
         "expires_at": expires_at.isoformat(),
@@ -576,6 +577,26 @@ async def get_localized_delays() -> dict[str, Any]:
         "reports": active,
         "count": len(active),
         "max_delay_minutes": MAX_LOCALIZED_DELAY_MINUTES,
+        "checked_at": _now_sgt().isoformat(),
+    }
+
+
+async def confirm_localized_delay(report_id: str) -> dict[str, Any]:
+    """Increment the commuter verification count for an active localized delay."""
+    _prune_expired_crowd_reports()
+    for report in CROWD_REPORTS:
+        if report.get("id") == report_id:
+            report["confirm_count"] = int(report.get("confirm_count", 1)) + 1
+            return {
+                "accepted": True,
+                "report": report,
+                "reports": list(CROWD_REPORTS),
+                "checked_at": _now_sgt().isoformat(),
+            }
+    return {
+        "accepted": False,
+        "error": f"Report '{report_id}' not found or expired.",
+        "reports": list(CROWD_REPORTS),
         "checked_at": _now_sgt().isoformat(),
     }
 
