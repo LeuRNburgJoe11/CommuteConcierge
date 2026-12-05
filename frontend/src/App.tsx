@@ -956,17 +956,29 @@ export function App() {
                     )}
                   </div>
 
-                  {/* 4 Dynamic Language Showcase Pills */}
+                  {/* 4 Clickable Language Switcher Pills */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {LANGUAGE_PILLS.map((pill) => {
                       const highlighted = activeLang === pill.id;
+                      const langInstructions: Record<DetectedLangId, string> = {
+                        EN: "Please respond in English from now on.",
+                        ZH: "请从现在开始用中文（华语）回答我的问题。",
+                        MS: "Sila jawab dalam Bahasa Melayu mulai sekarang.",
+                        TA: "இனிமேல் தமிழில் பதிலளிக்கவும்.",
+                      };
                       return (
-                        <span
+                        <button
                           key={pill.id}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                          type="button"
+                          onClick={() => {
+                            setActiveLang(pill.id);
+                            dispatchTextPrompt(langInstructions[pill.id]);
+                          }}
+                          title={`Switch conversation to ${pill.label}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
                             highlighted
-                              ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60"
-                              : "bg-slate-950/70 text-slate-500 border-slate-800"
+                              ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60 shadow-sm shadow-cyan-500/20"
+                              : "bg-slate-950/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border-slate-800 hover:border-slate-600"
                           }`}
                         >
                           <span
@@ -975,7 +987,7 @@ export function App() {
                             }`}
                           />
                           {pill.label}
-                        </span>
+                        </button>
                       );
                     })}
                   </div>
