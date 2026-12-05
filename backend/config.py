@@ -37,6 +37,7 @@ LTA_BUS_ARRIVAL_URL: str = (
 )
 
 # OneMap API configuration
+ONEMAP_API_KEY: str = os.getenv("ONEMAP_API_KEY", "")
 ONEMAP_EMAIL: str = os.getenv("ONEMAP_EMAIL", "")
 ONEMAP_PASSWORD: str = os.getenv("ONEMAP_PASSWORD", "")
 ONEMAP_AUTH_URL: str = "https://www.onemap.gov.sg/api/auth/post/getToken"

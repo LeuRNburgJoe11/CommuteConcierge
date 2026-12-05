@@ -20,6 +20,7 @@ from config import (
     LTA_ACCOUNT_KEY,
     LTA_BUS_ARRIVAL_URL,
     LTA_TRAIN_ALERTS_URL,
+    ONEMAP_API_KEY,
     ONEMAP_AUTH_URL,
     ONEMAP_EMAIL,
     ONEMAP_PASSWORD,
@@ -146,7 +147,10 @@ async def check_train_disruptions() -> dict[str, Any]:
 
 
 async def _get_onemap_token() -> str:
-    """Authenticate with OneMap API v2 and cache the JWT token in memory."""
+    """Return OneMap API token from ONEMAP_API_KEY, or authenticate via email/password."""
+    if ONEMAP_API_KEY:
+        return ONEMAP_API_KEY
+
     now = time.time()
     cached_token = _onemap_token_cache.get("token")
     expires_at = float(_onemap_token_cache.get("expires_at", 0.0))
@@ -156,7 +160,7 @@ async def _get_onemap_token() -> str:
 
     if not ONEMAP_EMAIL or not ONEMAP_PASSWORD:
         raise RuntimeError(
-            "ONEMAP_EMAIL and ONEMAP_PASSWORD must be configured for OneMap routing."
+            "ONEMAP_API_KEY must be configured for OneMap routing."
         )
 
     client = get_http_client()
