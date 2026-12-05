@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Accessibility,
   AlertTriangle,
   Bus,
   ChevronDown,
@@ -21,10 +22,12 @@ import {
   ThumbsUp,
   TrainFront,
   Users,
+  Volume2,
   X,
 } from "lucide-react";
 import { MrtNetworkMap } from "./components/MrtNetworkMap";
 import { useLiveAudio } from "./hooks/useLiveAudio";
+import { UI_COPY } from "./i18n/uiCopy";
 import type {
   AlternativeRouteResult,
   BusArrivalsResult,
@@ -117,20 +120,26 @@ function langShortLabel(id: DetectedLangId): string {
   return LANGUAGE_PILLS.find((p) => p.id === id)?.shortLabel ?? id;
 }
 
-const REROUTE_STARTER_CHIPS: readonly string[] = [
-  "NSL breakdown: Orchard → Marina Bay",
-  "中文问路: 从乌节路去滨海湾",
-];
+const SPEECH_LANG_MAP: Record<DetectedLangId, string> = {
+  EN: "en-SG",
+  ZH: "zh-CN",
+  MS: "ms-MY",
+  TA: "ta-IN",
+};
+
+function speakOnDemand(text: string, lang: DetectedLangId, slow = false): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = SPEECH_LANG_MAP[lang];
+  utterance.rate = slow ? 0.85 : 1.0;
+  window.speechSynthesis.speak(utterance);
+}
 
 const PINNED_BUS_STOPS: readonly { code: string; label: string }[] = [
   { code: "09048", label: "09048 Orchard Stn" },
   { code: "03218", label: "03218 Marina Bay" },
   { code: "83139", label: "83139 Paya Lebar" },
-];
-
-const BUS_STARTER_CHIPS: readonly string[] = [
-  "Check Bus Stop 09048",
-  "Melayu: Bas ke Raffles Place",
 ];
 
 interface TranscriptTurn {
@@ -248,6 +257,7 @@ export function App() {
 
   // Elderly & Visually Impaired (High-Contrast Large-Print) Mode
   const [seniorMode, setSeniorMode] = useState(false);
+  const [stepGuidanceOpen, setStepGuidanceOpen] = useState(false);
 
   // Demo Control Drawer state (collapsed by default)
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -591,6 +601,7 @@ export function App() {
     }
   };
 
+  const ui = UI_COPY[activeLang];
   const isDisrupted = disruptionState?.status === "disrupted";
   const disruptedLines = new Set(
     (disruptionState?.disruptions ?? []).map((d) => d.line_code.toUpperCase())
@@ -675,12 +686,12 @@ export function App() {
                 />
                 <span>
                   {isConnected
-                    ? "Live Connected"
+                    ? ui.liveConnected
                     : isConnecting
-                      ? "Connecting..."
+                      ? ui.connecting
                       : turns.length > 0
-                        ? "Session Ended"
-                        : "Offline"}
+                        ? ui.sessionEnded
+                        : ui.offline}
                 </span>
               </div>
 
@@ -697,7 +708,7 @@ export function App() {
                     isDisrupted ? "bg-rose-500" : "bg-emerald-400"
                   }`}
                 />
-                <span>{isDisrupted ? "MRT Disrupted" : "MRT Normal"}</span>
+                <span>{isDisrupted ? ui.mrtDisrupted : ui.mrtNormal}</span>
               </div>
 
               {/* Elderly & Visually Impaired Mode Toggle */}
@@ -707,6 +718,9 @@ export function App() {
                 onClick={() => {
                   const next = !seniorMode;
                   setSeniorMode(next);
+                  if (next) {
+                    setStepGuidanceOpen(true);
+                  }
                   if (next && isConnected) {
                     sendControl({
                       type: "text",
@@ -722,7 +736,7 @@ export function App() {
                 title="Toggle High-Contrast Large-Print & Voice-Guided Accessibility Mode"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Senior / Low-Vision</span>
+                <span>{ui.seniorMode}</span>
               </button>
 
               {/* Demo Controls Toggle */}
@@ -732,7 +746,7 @@ export function App() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>Demo Controls</span>
+                <span>{ui.demoControls}</span>
               </button>
             </div>
           </div>
@@ -967,20 +981,20 @@ export function App() {
                       }`}
                     >
                       {isConnecting
-                        ? "Connecting..."
+                        ? ui.connecting
                         : orbMode === "offline"
-                          ? "Tap Orb to Start Voice"
+                          ? ui.tapOrbToStart
                           : orbMode === "interrupted"
-                            ? "Interrupted!"
+                            ? ui.interrupted
                             : orbMode === "thinking"
                               ? `Checking LTA DataMall & OneMap${
                                   activeToolName ? ` (${activeToolName})` : "..."
                                 }`
                               : orbMode === "speaking"
-                                ? "Speaking — Speak to interrupt"
+                                ? ui.speakingHint
                                 : orbMode === "listening"
-                                  ? "Listening..."
-                                  : "Mic Muted"}
+                                  ? ui.listening
+                                  : ui.micMuted}
                     </span>
 
                     {isConnected && (
@@ -1047,6 +1061,8 @@ export function App() {
             <MrtNetworkMap
               disruptions={disruptionState?.disruptions ?? []}
               crowdReports={crowdReports}
+              title={ui.mapTitle}
+              subtitle={ui.mapSubtitle}
               onRouteSelect={(origin, destination) => {
                 void fetch(
                   `/api/route?origin=${encodeURIComponent(
@@ -1080,11 +1096,11 @@ export function App() {
                 <div className="flex items-center gap-2 text-xs">
                   <Users className="h-4 w-4 text-amber-400 shrink-0" />
                   <span className="font-semibold text-white">
-                    Crowdsourced Delays (≤30m)
+                    {ui.crowdTitle}
                   </span>
                   {crowdReports.length === 0 && (
                     <span className="text-slate-400">
-                      · All lines running smoothly (last 30m)
+                      · {ui.crowdAllSmooth}
                     </span>
                   )}
                 </div>
@@ -1095,7 +1111,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 cursor-pointer"
                 >
                   <Clock className="h-3 w-3" />
-                  {crowdFormOpen ? "Close" : "Report ≤30m Delay"}
+                  {crowdFormOpen ? "Close" : ui.reportDelayBtn}
                 </button>
               </div>
 
@@ -1225,8 +1241,8 @@ export function App() {
                   <Languages className="h-4 w-4 text-cyan-400" />
                   <span>
                     {!isConnected && turns.length > 0
-                      ? "Previous Session Transcript"
-                      : "Live Multilingual Transcript"}
+                      ? ui.prevTranscriptTitle
+                      : ui.transcriptTitle}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1311,7 +1327,7 @@ export function App() {
                       type="text"
                       value={textQuery}
                       onChange={(e) => setTextQuery(e.target.value)}
-                      placeholder="Type a route or bus stop..."
+                      placeholder={ui.typePlaceholder}
                       className="flex-1 rounded-lg bg-slate-950 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                     />
                     <button
@@ -1319,7 +1335,7 @@ export function App() {
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 cursor-pointer"
                     >
                       <Send className="h-3.5 w-3.5" />
-                      Send
+                      {ui.sendBtn}
                     </button>
                   </form>
                 </>
@@ -1335,18 +1351,45 @@ export function App() {
                   </div>
                   <div>
                     <h2 className="text-sm font-semibold text-white">
-                      Recommended Reroute
+                      {ui.rerouteTitle}
                     </h2>
                     <p className="text-[11px] text-slate-400">
-                      OneMap Public Transport Routing
+                      {ui.rerouteSubtitle}
                     </p>
                   </div>
                 </div>
-                {routeResult?.recommended && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 tabular-nums">
-                    {routeResult.recommended.duration_mins} mins
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {routeResult?.recommended && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const rec = routeResult.recommended!;
+                          const legSummary = rec.legs
+                            .map((l) =>
+                              l.mode === "WALK"
+                                ? `Walk ${l.duration_mins} minutes to ${l.to_name}`
+                                : `Take ${l.mode} ${l.route} from ${l.from_name} to ${l.to_name}`
+                            )
+                            .join(". ");
+                          speakOnDemand(
+                            `Route from ${routeResult.origin} to ${routeResult.destination}, ${rec.duration_mins} minutes, ${rec.transfers} transfers. ${legSummary}`,
+                            activeLang,
+                            seniorMode
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 cursor-pointer"
+                        title="Read route aloud"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        <span>{ui.readRoute}</span>
+                      </button>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 tabular-nums">
+                        {routeResult.recommended.duration_mins} mins
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
 
               {weather && rainyAlert && (
@@ -1381,10 +1424,10 @@ export function App() {
                     </div>
                   </div>
                   <p className="text-[11px] text-slate-400 text-center">
-                    Tap a scenario to simulate instant rerouting:
+                    {ui.tapScenario}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    {REROUTE_STARTER_CHIPS.map((chip) => (
+                    {ui.rerouteChips.map((chip) => (
                       <button
                         key={chip}
                         type="button"
@@ -1428,6 +1471,46 @@ export function App() {
                         {routeResult.recommended.transfers}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Expandable Step-by-Step Guidance Drawer (Auto-open in Senior Mode) */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setStepGuidanceOpen((o) => !o)}
+                      className="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-amber-200 hover:bg-slate-900/80 cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Accessibility className="h-3.5 w-3.5 text-amber-400" />
+                        {ui.stepByStepBtn}
+                      </span>
+                      {stepGuidanceOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+
+                    {stepGuidanceOpen && (
+                      <div className="px-3 pb-3 pt-1 space-y-2 border-t border-slate-800/80">
+                        {routeResult.recommended.legs.map((leg, i) => (
+                          <div
+                            key={i}
+                            className="rounded-lg bg-slate-900/90 border border-slate-700/80 px-3 py-2 text-xs text-white"
+                          >
+                            <div className="font-bold text-amber-300">
+                              Step {i + 1}:{" "}
+                              {leg.mode === "WALK"
+                                ? `Walk (${leg.duration_mins} min) to ${leg.to_name}`
+                                : `Board ${leg.mode} ${leg.route} at ${leg.from_name} → Alight at ${leg.to_name}`}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-emerald-300">
+                              ♿ {ui.liftHint}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <ol className="space-y-0 pl-2 max-h-64 overflow-y-auto pr-1">
@@ -1531,18 +1614,51 @@ export function App() {
                   </div>
                   <div>
                     <h2 className="text-sm font-semibold text-white">
-                      Live Bus Arrival Board
+                      {ui.busBoardTitle}
                     </h2>
                     <p className="text-[11px] text-slate-400">
-                      LTA DataMall v3 ETAs &amp; Crowd Load
+                      {ui.busBoardSubtitle}
                     </p>
                   </div>
                 </div>
-                {busArrivals?.bus_stop_code && (
-                  <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-950 text-emerald-300 border border-slate-700">
-                    Stop {busArrivals.bus_stop_code}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {busArrivals && busArrivals.services.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const summary = busArrivals.services
+                          .slice(0, 4)
+                          .map((svc) => {
+                            const next = svc.arrivals[0]?.eta_minutes;
+                            const load = svc.arrivals[0]?.load_label ?? "";
+                            const etaStr =
+                              next === null || next === undefined
+                                ? "no estimate"
+                                : next <= 0
+                                  ? "arriving now"
+                                  : `${next} minutes`;
+                            return `Bus ${svc.service_no} in ${etaStr}, ${load}`;
+                          })
+                          .join(". ");
+                        speakOnDemand(
+                          `Bus stop ${busArrivals.bus_stop_code}. ${summary}`,
+                          activeLang,
+                          seniorMode
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 cursor-pointer"
+                      title="Read bus arrivals aloud"
+                    >
+                      <Volume2 className="h-3 w-3" />
+                      <span>{ui.readBuses}</span>
+                    </button>
+                  )}
+                  {busArrivals?.bus_stop_code && (
+                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-950 text-emerald-300 border border-slate-700">
+                      Stop {busArrivals.bus_stop_code}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Pinned Quick Bus Stops */}
@@ -1560,31 +1676,39 @@ export function App() {
               </div>
 
               {!busArrivals ? (
-                <div className="flex flex-col gap-2.5 py-3 px-3 border border-dashed border-slate-800 rounded-xl bg-slate-950/50">
-                  <div className="grid grid-cols-2 gap-2 opacity-75">
-                    <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-3 py-2 relative overflow-hidden">
-                      <div className="text-[10px] text-slate-400">
-                        Sample · Next Bus
+                <div className="flex flex-col gap-2.5 py-3 px-3 border border-dashed border-slate-700 rounded-xl bg-slate-950/60">
+                  <div className="flex items-center justify-between">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                      {ui.samplePreview}
+                    </span>
+                    <span className="text-[11px] text-slate-300">
+                      Stop 09048 (Orchard Stn)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 relative overflow-hidden">
+                      <div className="text-[11px] font-semibold text-slate-200">
+                        Bus 14 · Next Bus
                       </div>
                       <div className="flex items-baseline justify-between mt-0.5">
                         <span className="text-base font-bold text-white tabular-nums">
                           3m
                         </span>
-                        <span className="text-[10px] text-emerald-400">
+                        <span className="text-[10px] font-semibold text-emerald-400">
                           Seats Avail
                         </span>
                       </div>
                       <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#10B981]" />
                     </div>
-                    <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-3 py-2 relative overflow-hidden">
-                      <div className="text-[10px] text-slate-400">
-                        Subsequent
+                    <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 relative overflow-hidden">
+                      <div className="text-[11px] font-semibold text-slate-200">
+                        Bus 190 · Subsequent
                       </div>
                       <div className="flex items-baseline justify-between mt-0.5">
                         <span className="text-base font-bold text-white tabular-nums">
                           11m
                         </span>
-                        <span className="text-[10px] text-amber-400">
+                        <span className="text-[10px] font-semibold text-amber-400">
                           Standing
                         </span>
                       </div>
@@ -1592,7 +1716,7 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    {BUS_STARTER_CHIPS.map((chip) => (
+                    {ui.busChips.map((chip) => (
                       <button
                         key={chip}
                         type="button"

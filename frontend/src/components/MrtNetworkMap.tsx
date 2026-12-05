@@ -456,6 +456,8 @@ function getLabelOffset(pos: StationNode["labelPos"]): {
 export interface MrtNetworkMapProps {
   disruptions: TrainDisruption[];
   crowdReports: LocalizedDelayReport[];
+  title?: string;
+  subtitle?: string;
   onRouteSelect: (origin: string, destination: string) => void;
   onReportDelayClick: (lineCode: string, stationName: string) => void;
 }
@@ -463,6 +465,8 @@ export interface MrtNetworkMapProps {
 export function MrtNetworkMap({
   disruptions,
   crowdReports,
+  title,
+  subtitle,
   onRouteSelect,
   onReportDelayClick,
 }: MrtNetworkMapProps) {
@@ -559,11 +563,11 @@ export function MrtNetworkMap({
           </div>
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Interactive Singapore MRT Map (LTA 2026)
+              {title ?? "Interactive Singapore MRT Map (LTA 2026)"}
             </h2>
             <p className="text-[11px] text-slate-400">
-              Tap 2 stations for <span className="text-emerald-400 font-semibold">A</span> →{" "}
-              <span className="text-blue-400 font-semibold">B</span> routing · Amber = ≤30m Delay · Red = Alert
+              {subtitle ??
+                "Tap 2 stations for A → B routing · Amber = ≤30m Delay · Red = Alert"}
             </p>
           </div>
         </div>
