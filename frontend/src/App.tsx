@@ -1101,11 +1101,24 @@ export function App() {
         <MrtNetworkMap
           disruptions={disruptionState?.disruptions ?? []}
           crowdReports={crowdReports}
-          onRouteSelect={(origin, destination) =>
+          onRouteSelect={(origin, destination) => {
+            void fetch(
+              `/api/route?origin=${encodeURIComponent(
+                origin
+              )}&destination=${encodeURIComponent(destination)}&mode=transit`
+            )
+              .then((res) => (res.ok ? res.json() : null))
+              .then((data) => {
+                if (data) {
+                  setRouteResult(data as AlternativeRouteResult);
+                }
+              })
+              .catch(() => {});
+
             dispatchTextPrompt(
               `Estimate travel time and best transit route from ${origin} to ${destination}`
-            )
-          }
+            );
+          }}
           onReportDelayClick={(lineCode, stationName) => {
             setCrowdLine(lineCode);
             setCrowdStation(stationName);

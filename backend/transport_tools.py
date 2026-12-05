@@ -8,6 +8,7 @@ Integrates with:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -244,9 +245,11 @@ async def get_alternative_route(
     """Calculate public transport routes between origin and destination via OneMap."""
     normalized_mode = "BUS" if mode.strip().lower() == "bus" else "TRANSIT"
     try:
-        token = await _get_onemap_token()
-        origin_geo = await _geocode_onemap(origin)
-        dest_geo = await _geocode_onemap(destination)
+        token, origin_geo, dest_geo = await asyncio.gather(
+            _get_onemap_token(),
+            _geocode_onemap(origin),
+            _geocode_onemap(destination),
+        )
 
         now_sgt = _now_sgt()
         date_str = now_sgt.strftime("%m-%d-%Y")

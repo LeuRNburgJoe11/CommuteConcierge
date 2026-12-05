@@ -19,6 +19,7 @@ from transport_tools import (
     check_train_disruptions,
     clear_disruption_simulation,
     close_http_client,
+    get_alternative_route,
     get_localized_delays,
     report_localized_delay,
     simulate_disruption,
@@ -122,6 +123,20 @@ async def create_crowd_report_endpoint(
         station_name=payload.station_name,
         delay_minutes=payload.delay_minutes,
         note=payload.note,
+    )
+
+
+@app.get("/api/route")
+async def route_endpoint(
+    origin: str,
+    destination: str,
+    mode: str = "transit",
+) -> dict[str, Any]:
+    """Direct OneMap transit routing endpoint for instant interactive map clicks."""
+    return await get_alternative_route(
+        origin=origin,
+        destination=destination,
+        mode=mode,
     )
 
 

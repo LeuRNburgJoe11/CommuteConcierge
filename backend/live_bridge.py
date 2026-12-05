@@ -293,7 +293,17 @@ async def _client_to_gemini(websocket: WebSocket, session: Any) -> None:
             elif event_type == "audio_stream_end":
                 await session.send_realtime_input(audio_stream_end=True)
             elif event_type == "text" and control.get("text"):
-                await session.send_realtime_input(text=str(control["text"]))
+                prompt_text = str(control["text"])
+                try:
+                    await session.send_client_content(
+                        turns=types.Content(
+                            role="user",
+                            parts=[types.Part(text=prompt_text)],
+                        ),
+                        turn_complete=True,
+                    )
+                except Exception:
+                    await session.send_realtime_input(text=prompt_text)
 
 
 async def _gemini_to_client(websocket: WebSocket, session: Any) -> None:
