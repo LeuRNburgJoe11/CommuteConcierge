@@ -111,6 +111,7 @@ export type ToolUpdateEvent =
 
 export type ServerEvent =
   | ToolUpdateEvent
+  | { type: "tool_start"; tool: string }
   | { type: "clear_audio" }
   | { type: "session_ready"; model: string }
   | { type: "transcript"; role: "user" | "assistant"; text: string }

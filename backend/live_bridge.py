@@ -162,6 +162,14 @@ async def _execute_tool_call(
     args: dict[str, Any] = dict(call.args or {})
     logger.info("Executing tool call: %s(%s)", tool_name, args)
 
+    await _safe_send_json(
+        websocket,
+        {
+            "type": "tool_start",
+            "tool": tool_name,
+        },
+    )
+
     fn = TOOL_REGISTRY.get(tool_name)
     if fn is None:
         result: dict[str, Any] = {"error": f"Unknown tool: {tool_name}"}
