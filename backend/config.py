@@ -16,8 +16,8 @@ load_dotenv(dotenv_path=_ENV_PATH)
 SGT_TZ = timezone(timedelta(hours=8))
 
 # Gemini Live API configuration
-GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-GEMINI_LIVE_MODEL: str = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_LIVE_MODEL: str = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 
 # Placeholder system instruction — customize conversational persona here.
 SYSTEM_INSTRUCTION: str = (
@@ -38,7 +38,7 @@ SYSTEM_INSTRUCTION: str = (
 )
 
 # LTA DataMall v3 configuration
-LTA_ACCOUNT_KEY: str = os.getenv("LTA_ACCOUNT_KEY", "")
+LTA_ACCOUNT_KEY: str = os.getenv("LTA_ACCOUNT_KEY", "").strip()
 LTA_TRAIN_ALERTS_URL: str = (
     "https://datamall2.mytransport.sg/ltaodataservice/TrainServiceAlerts"
 )
@@ -47,9 +47,9 @@ LTA_BUS_ARRIVAL_URL: str = (
 )
 
 # OneMap API configuration
-ONEMAP_API_KEY: str = os.getenv("ONEMAP_API_KEY", "")
-ONEMAP_EMAIL: str = os.getenv("ONEMAP_EMAIL", "")
-ONEMAP_PASSWORD: str = os.getenv("ONEMAP_PASSWORD", "")
+ONEMAP_API_KEY: str = os.getenv("ONEMAP_API_KEY", "").strip()
+ONEMAP_EMAIL: str = os.getenv("ONEMAP_EMAIL", "").strip()
+ONEMAP_PASSWORD: str = os.getenv("ONEMAP_PASSWORD", "").strip()
 ONEMAP_AUTH_URL: str = "https://www.onemap.gov.sg/api/auth/post/getToken"
 ONEMAP_SEARCH_URL: str = "https://www.onemap.gov.sg/api/common/elastic/search"
 ONEMAP_ROUTE_URL: str = "https://www.onemap.gov.sg/api/public/routingsvc/route"
