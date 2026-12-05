@@ -311,49 +311,50 @@ async def _gemini_to_client(websocket: WebSocket, session: Any) -> None:
     pending_tool_tasks: set[asyncio.Task[None]] = set()
 
     try:
-        async for response in session.receive():
-            content = getattr(response, "server_content", None)
-            if content:
-                if getattr(content, "interrupted", False) is True:
-                    await _safe_send_json(websocket, {"type": "clear_audio"})
+        while True:
+            async for response in session.receive():
+                content = getattr(response, "server_content", None)
+                if content:
+                    if getattr(content, "interrupted", False) is True:
+                        await _safe_send_json(websocket, {"type": "clear_audio"})
 
-                model_turn = getattr(content, "model_turn", None)
-                if model_turn and getattr(model_turn, "parts", None):
-                    for part in model_turn.parts:
-                        inline_data = getattr(part, "inline_data", None)
-                        if inline_data and getattr(inline_data, "data", None):
-                            await websocket.send_bytes(inline_data.data)
+                    model_turn = getattr(content, "model_turn", None)
+                    if model_turn and getattr(model_turn, "parts", None):
+                        for part in model_turn.parts:
+                            inline_data = getattr(part, "inline_data", None)
+                            if inline_data and getattr(inline_data, "data", None):
+                                await websocket.send_bytes(inline_data.data)
 
-                input_tx = getattr(content, "input_transcription", None)
-                if input_tx and getattr(input_tx, "text", None):
-                    await _safe_send_json(
-                        websocket,
-                        {
-                            "type": "transcript",
-                            "role": "user",
-                            "text": input_tx.text,
-                        },
-                    )
+                    input_tx = getattr(content, "input_transcription", None)
+                    if input_tx and getattr(input_tx, "text", None):
+                        await _safe_send_json(
+                            websocket,
+                            {
+                                "type": "transcript",
+                                "role": "user",
+                                "text": input_tx.text,
+                            },
+                        )
 
-                output_tx = getattr(content, "output_transcription", None)
-                if output_tx and getattr(output_tx, "text", None):
-                    await _safe_send_json(
-                        websocket,
-                        {
-                            "type": "transcript",
-                            "role": "assistant",
-                            "text": output_tx.text,
-                        },
-                    )
+                    output_tx = getattr(content, "output_transcription", None)
+                    if output_tx and getattr(output_tx, "text", None):
+                        await _safe_send_json(
+                            websocket,
+                            {
+                                "type": "transcript",
+                                "role": "assistant",
+                                "text": output_tx.text,
+                            },
+                        )
 
-            tool_call = getattr(response, "tool_call", None)
-            if tool_call and getattr(tool_call, "function_calls", None):
-                for call in tool_call.function_calls:
-                    task = asyncio.create_task(
-                        _execute_tool_call(call, session, websocket)
-                    )
-                    pending_tool_tasks.add(task)
-                    task.add_done_callback(pending_tool_tasks.discard)
+                tool_call = getattr(response, "tool_call", None)
+                if tool_call and getattr(tool_call, "function_calls", None):
+                    for call in tool_call.function_calls:
+                        task = asyncio.create_task(
+                            _execute_tool_call(call, session, websocket)
+                        )
+                        pending_tool_tasks.add(task)
+                        task.add_done_callback(pending_tool_tasks.discard)
     finally:
         for task in list(pending_tool_tasks):
             task.cancel()
