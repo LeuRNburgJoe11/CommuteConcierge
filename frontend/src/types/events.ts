@@ -89,6 +89,7 @@ export interface BusServiceArrival {
 
 export interface BusArrivalsResult {
   bus_stop_code: string;
+  resolved_from?: string;
   services: BusServiceArrival[];
   checked_at: string;
   error?: string;

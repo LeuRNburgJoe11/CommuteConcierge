@@ -259,6 +259,10 @@ export function App() {
   const [seniorMode, setSeniorMode] = useState(false);
   const [stepGuidanceOpen, setStepGuidanceOpen] = useState(false);
 
+  // Bus Stop Search Input (5-digit code or official bus stop name)
+  const [busStopInput, setBusStopInput] = useState("");
+  const [busStopLoading, setBusStopLoading] = useState(false);
+
   // Demo Control Drawer state (collapsed by default)
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [simLine, setSimLine] = useState<string>("NSL");
@@ -480,15 +484,19 @@ export function App() {
     dispatchTextPrompt(trimmed);
   };
 
-  const fetchBusStopDirect = useCallback((stopCode: string) => {
-    void fetch(`/api/bus-arrivals?bus_stop_code=${encodeURIComponent(stopCode)}`)
+  const fetchBusStopDirect = useCallback((stopQuery: string) => {
+    const trimmed = stopQuery.trim();
+    if (!trimmed) return;
+    setBusStopLoading(true);
+    void fetch(`/api/bus-arrivals?bus_stop_code=${encodeURIComponent(trimmed)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
           setBusArrivals(data as BusArrivalsResult);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setBusStopLoading(false));
   }, []);
 
   const handleStopCodeEtaLookup = useCallback(
@@ -1656,10 +1664,37 @@ export function App() {
                   {busArrivals?.bus_stop_code && (
                     <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-950 text-emerald-300 border border-slate-700">
                       Stop {busArrivals.bus_stop_code}
+                      {busArrivals.resolved_from
+                        ? ` (${busArrivals.resolved_from})`
+                        : ""}
                     </span>
                   )}
                 </div>
               </div>
+
+              {/* Manual Bus Stop Code or Official Name Input */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  fetchBusStopDirect(busStopInput);
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={busStopInput}
+                  onChange={(e) => setBusStopInput(e.target.value)}
+                  placeholder="Enter stop code (09048) or name (OPP BLK 223)..."
+                  className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={busStopLoading || !busStopInput.trim()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-200 border border-emerald-500/40 cursor-pointer"
+                >
+                  {busStopLoading ? "..." : "Check"}
+                </button>
+              </form>
 
               {/* Pinned Quick Bus Stops */}
               <div className="flex flex-wrap items-center gap-1.5">

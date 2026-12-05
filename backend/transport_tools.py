@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -310,25 +311,38 @@ async def _resolve_bus_stop_code(raw_code: str) -> tuple[str | None, str | None]
 
     try:
         token = await _get_onemap_token()
-        geo = await _geocode_onemap(f"{cleaned} MRT", token)
-        lat, lng = geo.get("latitude"), geo.get("longitude")
-        if lat and lng:
-            client = get_http_client()
-            resp = await client.get(
-                "https://www.onemap.gov.sg/api/public/nearby/busStops",
-                headers={"Authorization": token},
-                params={
-                    "latitude": lat,
-                    "longitude": lng,
-                    "radius_in_meters": 400,
-                },
-            )
-            if resp.is_success:
-                stops = resp.json()
-                if isinstance(stops, list) and stops:
-                    first_id = str(stops[0].get("id", "")).strip()
-                    if first_id.isdigit() and len(first_id) == 5:
-                        return first_id, cleaned
+        geo: dict[str, Any] | None = None
+        for query_variant in (cleaned, f"{cleaned} BUS STOP", f"{cleaned} MRT"):
+            try:
+                geo = await _geocode_onemap(query_variant, token)
+                break
+            except Exception:
+                continue
+
+        if geo:
+            # Check if OneMap's SEARCHVAL already includes a 5-digit bus stop code
+            match = re.search(r"\b(\d{5})\b", str(geo.get("name", "")))
+            if match:
+                return match.group(1), cleaned
+
+            lat, lng = geo.get("latitude"), geo.get("longitude")
+            if lat and lng:
+                client = get_http_client()
+                resp = await client.get(
+                    "https://www.onemap.gov.sg/api/public/nearby/busStops",
+                    headers={"Authorization": token},
+                    params={
+                        "latitude": lat,
+                        "longitude": lng,
+                        "radius_in_meters": 400,
+                    },
+                )
+                if resp.is_success:
+                    stops = resp.json()
+                    if isinstance(stops, list) and stops:
+                        first_id = str(stops[0].get("id", "")).strip()
+                        if first_id.isdigit() and len(first_id) == 5:
+                            return first_id, cleaned
     except Exception as exc:
         logger.warning("Failed to resolve nearest bus stop for '%s': %s", raw_code, exc)
 
