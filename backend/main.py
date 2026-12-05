@@ -19,6 +19,8 @@ from transport_tools import (
     check_train_disruptions,
     clear_disruption_simulation,
     close_http_client,
+    get_localized_delays,
+    report_localized_delay,
     simulate_disruption,
 )
 
@@ -63,6 +65,15 @@ class SimulateDisruptionRequest(BaseModel):
     )
 
 
+class CrowdReportRequest(BaseModel):
+    """Payload for reporting a crowdsourced localized MRT delay (<= 30 min)."""
+
+    line_code: str = Field(default="NSL")
+    station_name: str = Field(min_length=1)
+    delay_minutes: int = Field(ge=1, le=30)
+    note: str = Field(default="")
+
+
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
     """Lightweight Cloud Run liveness check."""
@@ -92,6 +103,25 @@ async def simulate_disruption_endpoint(
         line_code=payload.line_code,
         affected_stations=payload.affected_stations,
         message=payload.message,
+    )
+
+
+@app.get("/api/crowd-reports")
+async def list_crowd_reports_endpoint() -> dict[str, Any]:
+    """Return active crowdsourced localized MRT delays (<= 30 minutes)."""
+    return await get_localized_delays()
+
+
+@app.post("/api/crowd-reports")
+async def create_crowd_report_endpoint(
+    payload: CrowdReportRequest,
+) -> dict[str, Any]:
+    """Create a crowdsourced localized MRT delay report (capped at 30 minutes)."""
+    return await report_localized_delay(
+        line_code=payload.line_code,
+        station_name=payload.station_name,
+        delay_minutes=payload.delay_minutes,
+        note=payload.note,
     )
 
 

@@ -9,11 +9,34 @@ export interface TrainDisruption {
   created_at?: string;
 }
 
+export interface LocalizedDelayReport {
+  id: string;
+  line_code: string;
+  station_name: string;
+  delay_minutes: number;
+  remaining_minutes: number;
+  note: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface LocalizedDelaysResult {
+  accepted?: boolean;
+  error?: string;
+  report?: LocalizedDelayReport;
+  reports: LocalizedDelayReport[];
+  count?: number;
+  max_delay_minutes?: number;
+  checked_at: string;
+}
+
 export interface TrainDisruptionState {
   status: "normal" | "disrupted";
   disruptions: TrainDisruption[];
+  localized_delays?: LocalizedDelayReport[];
   simulated_count: number;
   live_count?: number;
+  crowd_report_count?: number;
   checked_at: string;
   warning?: string;
 }
@@ -107,6 +130,11 @@ export type ToolUpdateEvent =
       type: "ui_update";
       tool: "check_weather";
       data: WeatherForecastResult;
+    }
+  | {
+      type: "ui_update";
+      tool: "report_localized_delay" | "get_localized_delays";
+      data: LocalizedDelaysResult;
     };
 
 export type ServerEvent =

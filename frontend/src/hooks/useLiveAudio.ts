@@ -97,6 +97,7 @@ export function useLiveAudio(
 
   const wsRef = useRef<WebSocket | null>(null);
   const isMicOnRef = useRef(false);
+  const isSpeakingRef = useRef(false);
 
   // Capture refs
   const captureCtxRef = useRef<AudioContext | null>(null);
@@ -120,6 +121,7 @@ export function useLiveAudio(
     }
     activeSourcesRef.current.clear();
     nextPlayTimeRef.current = 0;
+    isSpeakingRef.current = false;
     setIsSpeaking(false);
   }, []);
 
@@ -162,11 +164,13 @@ export function useLiveAudio(
       nextPlayTimeRef.current = startTime + audioBuffer.duration;
 
       activeSourcesRef.current.add(source);
+      isSpeakingRef.current = true;
       setIsSpeaking(true);
 
       source.onended = () => {
         activeSourcesRef.current.delete(source);
         if (activeSourcesRef.current.size === 0) {
+          isSpeakingRef.current = false;
           setIsSpeaking(false);
         }
       };
@@ -236,11 +240,19 @@ export function useLiveAudio(
       const { pcm16, rms } = evt.data;
       const normalized = Math.min(1, rms * 6);
       setVolumeLevel(normalized);
-      setIsUserSpeaking(rms > 0.018);
+      const speechThreshold = isSpeakingRef.current ? 0.04 : 0.016;
+      setIsUserSpeaking(rms > speechThreshold);
 
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN && isMicOnRef.current) {
-        ws.send(pcm16);
+        // Soft echo gate while Gemini is speaking so laptop speaker bleed
+        // does not cause repeated self-interruption loops.
+        if (isSpeakingRef.current && rms < 0.032) {
+          const silent = new ArrayBuffer(pcm16.byteLength);
+          ws.send(silent);
+        } else {
+          ws.send(pcm16);
+        }
       }
     };
 

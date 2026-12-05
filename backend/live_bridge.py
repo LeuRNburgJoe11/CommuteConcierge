@@ -128,6 +128,45 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
             "properties": {},
         },
     ),
+    types.FunctionDeclaration(
+        name="report_localized_delay",
+        description=(
+            "Submit a commuter crowdsourced report for a localized MRT delay that does NOT "
+            "exceed 30 minutes (1 to 30 minutes). Automatically expires after the delay window."
+        ),
+        parameters={
+            "type": "OBJECT",
+            "properties": {
+                "line_code": {
+                    "type": "STRING",
+                    "description": "MRT line code, e.g. 'NSL', 'EWL', 'NEL', 'CCL', 'DTL', 'TEL'.",
+                },
+                "station_name": {
+                    "type": "STRING",
+                    "description": "MRT station experiencing the localized delay (e.g., 'Bishan', 'Orchard').",
+                },
+                "delay_minutes": {
+                    "type": "INTEGER",
+                    "description": "Estimated delay in minutes (strictly between 1 and 30).",
+                },
+                "note": {
+                    "type": "STRING",
+                    "description": "Optional brief reason (e.g., 'Platform crowding', 'Slow train').",
+                },
+            },
+            "required": ["line_code", "station_name", "delay_minutes"],
+        },
+    ),
+    types.FunctionDeclaration(
+        name="get_localized_delays",
+        description=(
+            "List active commuter-crowdsourced localized MRT delays (<= 30 minutes)."
+        ),
+        parameters={
+            "type": "OBJECT",
+            "properties": {},
+        },
+    ),
 ]
 
 

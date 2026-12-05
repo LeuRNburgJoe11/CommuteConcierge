@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable
 
 import httpx
@@ -33,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 # In-memory simulated disruptions for live stage demos
 SIMULATED_DISRUPTIONS: list[dict[str, Any]] = []
+
+# In-memory crowdsourced localized delays (strictly capped at 30 minutes)
+MAX_LOCALIZED_DELAY_MINUTES = 30
+CROWD_REPORTS: list[dict[str, Any]] = []
 
 # In-memory OneMap JWT cache
 _onemap_token_cache: dict[str, Any] = {
@@ -133,12 +138,15 @@ async def check_train_disruptions() -> dict[str, Any]:
             logger.warning("Failed to fetch LTA TrainServiceAlerts: %s", exc)
             warning = f"LTA TrainServiceAlerts lookup failed: {exc}"
 
+    active_crowd_reports = _prune_expired_crowd_reports()
     merged = [*SIMULATED_DISRUPTIONS, *live_disruptions]
     result: dict[str, Any] = {
         "status": "disrupted" if merged else "normal",
         "disruptions": merged,
+        "localized_delays": active_crowd_reports,
         "simulated_count": len(SIMULATED_DISRUPTIONS),
         "live_count": len(live_disruptions),
+        "crowd_report_count": len(active_crowd_reports),
         "checked_at": now_iso,
     }
     if warning:
@@ -488,6 +496,87 @@ async def clear_disruption_simulation() -> dict[str, Any]:
     }
 
 
+def _prune_expired_crowd_reports() -> list[dict[str, Any]]:
+    """Remove crowdsourced reports whose 30-minute window has expired and return active ones."""
+    now = _now_sgt()
+    active: list[dict[str, Any]] = []
+    for report in CROWD_REPORTS:
+        try:
+            expires_at = datetime.fromisoformat(str(report["expires_at"]))
+            remaining_mins = max(
+                0, round((expires_at - now).total_seconds() / 60)
+            )
+            if remaining_mins > 0:
+                updated = {**report, "remaining_minutes": remaining_mins}
+                active.append(updated)
+        except Exception:
+            continue
+    CROWD_REPORTS[:] = active
+    return list(active)
+
+
+async def report_localized_delay(
+    line_code: str,
+    station_name: str,
+    delay_minutes: int,
+    note: str = "",
+) -> dict[str, Any]:
+    """Record a crowdsourced localized MRT delay strictly capped at 30 minutes."""
+    try:
+        mins = int(delay_minutes)
+    except (TypeError, ValueError):
+        return {
+            "accepted": False,
+            "error": "delay_minutes must be an integer between 1 and 30.",
+            "reports": _prune_expired_crowd_reports(),
+        }
+
+    if mins < 1 or mins > MAX_LOCALIZED_DELAY_MINUTES:
+        return {
+            "accepted": False,
+            "error": (
+                f"Localized crowdsource reports must be between 1 and "
+                f"{MAX_LOCALIZED_DELAY_MINUTES} minutes. Delays exceeding 30 minutes "
+                "are handled by official LTA TrainServiceAlerts."
+            ),
+            "reports": _prune_expired_crowd_reports(),
+        }
+
+    now = _now_sgt()
+    expires_at = now + timedelta(minutes=mins)
+    entry = {
+        "id": str(uuid.uuid4())[:8],
+        "line_code": line_code.strip().upper(),
+        "station_name": station_name.strip(),
+        "delay_minutes": mins,
+        "remaining_minutes": mins,
+        "note": note.strip() or f"Commuter-reported ~{mins} min localized delay",
+        "created_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+    }
+
+    _prune_expired_crowd_reports()
+    CROWD_REPORTS.insert(0, entry)
+
+    return {
+        "accepted": True,
+        "report": entry,
+        "reports": list(CROWD_REPORTS),
+        "checked_at": now.isoformat(),
+    }
+
+
+async def get_localized_delays() -> dict[str, Any]:
+    """Return all active crowdsourced localized delays (auto-expiring after <=30 min)."""
+    active = _prune_expired_crowd_reports()
+    return {
+        "reports": active,
+        "count": len(active),
+        "max_delay_minutes": MAX_LOCALIZED_DELAY_MINUTES,
+        "checked_at": _now_sgt().isoformat(),
+    }
+
+
 ToolFn = Callable[..., Awaitable[dict[str, Any]]]
 
 TOOL_REGISTRY: dict[str, ToolFn] = {
@@ -497,4 +586,6 @@ TOOL_REGISTRY: dict[str, ToolFn] = {
     "check_weather": check_weather,
     "simulate_disruption": simulate_disruption,
     "clear_disruption_simulation": clear_disruption_simulation,
+    "report_localized_delay": report_localized_delay,
+    "get_localized_delays": get_localized_delays,
 }

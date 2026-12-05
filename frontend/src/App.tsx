@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bus,
+  Clock,
   CloudRain,
   Footprints,
   Languages,
@@ -15,13 +16,16 @@ import {
   SlidersHorizontal,
   Sparkles,
   TrainFront,
+  Users,
   X,
 } from "lucide-react";
+import { MrtNetworkMap } from "./components/MrtNetworkMap";
 import { useLiveAudio } from "./hooks/useLiveAudio";
 import type {
   AlternativeRouteResult,
   BusArrivalsResult,
   BusLoadCode,
+  LocalizedDelayReport,
   ServerEvent,
   TrainDisruptionState,
   WeatherForecastResult,
@@ -184,7 +188,16 @@ export function App() {
     useState<AlternativeRouteResult | null>(null);
   const [busArrivals, setBusArrivals] = useState<BusArrivalsResult | null>(null);
   const [weather, setWeather] = useState<WeatherForecastResult | null>(null);
+  const [crowdReports, setCrowdReports] = useState<LocalizedDelayReport[]>([]);
   const [lastToolName, setLastToolName] = useState<string | null>(null);
+
+  // Crowdsourced Localized Delay (<= 30 min) form state
+  const [crowdFormOpen, setCrowdFormOpen] = useState(false);
+  const [crowdLine, setCrowdLine] = useState("NSL");
+  const [crowdStation, setCrowdStation] = useState("Bishan");
+  const [crowdDelayMins, setCrowdDelayMins] = useState(15);
+  const [crowdNote, setCrowdNote] = useState("");
+  const [crowdBusy, setCrowdBusy] = useState(false);
 
   // Multi-state orb telemetry
   const [isThinking, setIsThinking] = useState(false);
@@ -292,6 +305,11 @@ export function App() {
 
       switch (event.tool) {
         case "check_train_disruptions":
+          setDisruptionState(event.data);
+          if (event.data.localized_delays) {
+            setCrowdReports(event.data.localized_delays);
+          }
+          break;
         case "simulate_disruption":
         case "clear_disruption_simulation":
           setDisruptionState(event.data);
@@ -304,6 +322,12 @@ export function App() {
           break;
         case "check_weather":
           setWeather(event.data);
+          break;
+        case "report_localized_delay":
+        case "get_localized_delays":
+          if (event.data.reports) {
+            setCrowdReports(event.data.reports);
+          }
           break;
       }
     },
@@ -343,18 +367,31 @@ export function App() {
     };
   }, []);
 
-  // Fetch initial health/disruption state on mount
+  // Fetch initial health/disruption state and active crowd reports on mount
   useEffect(() => {
     fetch("/api/health")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.train_service) {
-          setDisruptionState(data.train_service as TrainDisruptionState);
+          const ts = data.train_service as TrainDisruptionState;
+          setDisruptionState(ts);
+          if (ts.localized_delays) {
+            setCrowdReports(ts.localized_delays);
+          }
         }
       })
       .catch(() => {
         // Backend may not be running yet during static preview
       });
+
+    fetch("/api/crowd-reports")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.reports) {
+          setCrowdReports(data.reports as LocalizedDelayReport[]);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const dispatchTextPrompt = useCallback(
@@ -388,6 +425,35 @@ export function App() {
     },
     [dispatchTextPrompt]
   );
+
+  const submitCrowdReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crowdStation.trim()) return;
+    setCrowdBusy(true);
+    try {
+      const clampedMins = Math.min(30, Math.max(1, crowdDelayMins));
+      const res = await fetch("/api/crowd-reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          line_code: crowdLine,
+          station_name: crowdStation.trim(),
+          delay_minutes: clampedMins,
+          note: crowdNote.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { reports?: LocalizedDelayReport[] };
+        if (data.reports) {
+          setCrowdReports(data.reports);
+        }
+        setCrowdNote("");
+        setCrowdFormOpen(false);
+      }
+    } finally {
+      setCrowdBusy(false);
+    }
+  };
 
   const triggerSimulatedDisruption = async () => {
     const stations = simStations
@@ -1027,6 +1093,170 @@ export function App() {
                   <code className="text-slate-200">{lastToolName}</code>
                 </div>
               )}
+            </div>
+          )}
+        </section>
+
+        {/* Interactive Singapore MRT Network Map */}
+        <MrtNetworkMap
+          disruptions={disruptionState?.disruptions ?? []}
+          crowdReports={crowdReports}
+          onRouteSelect={(origin, destination) =>
+            dispatchTextPrompt(
+              `Estimate travel time and best transit route from ${origin} to ${destination}`
+            )
+          }
+          onReportDelayClick={(lineCode, stationName) => {
+            setCrowdLine(lineCode);
+            setCrowdStation(stationName);
+            setCrowdFormOpen(true);
+          }}
+        />
+
+        {/* Crowdsourced Localized Delays (<= 30 min) */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5 flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <Users className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Crowdsourced Localized Delays (≤ 30 min)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Community-reported minor delays (auto-expire after ≤ 30 mins;
+                  say &ldquo;Report a 15 min delay at Bishan&rdquo; or submit
+                  below)
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCrowdFormOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition-colors cursor-pointer w-fit"
+            >
+              <Clock className="h-3.5 w-3.5" />
+              {crowdFormOpen ? "Close Form" : "Report ≤30m Delay"}
+            </button>
+          </div>
+
+          {crowdFormOpen && (
+            <form
+              onSubmit={(e) => void submitCrowdReport(e)}
+              className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl bg-slate-950/80 border border-slate-800 p-3.5"
+            >
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                  Line
+                </label>
+                <select
+                  value={crowdLine}
+                  onChange={(e) => setCrowdLine(e.target.value)}
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100"
+                >
+                  {MRT_LINE_SPECS.map((line) => (
+                    <option key={line.code} value={line.code}>
+                      {line.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                  Station
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={crowdStation}
+                  onChange={(e) => setCrowdStation(e.target.value)}
+                  placeholder="e.g. Bishan"
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                  Delay (≤30m)
+                </label>
+                <select
+                  value={crowdDelayMins}
+                  onChange={(e) => setCrowdDelayMins(Number(e.target.value))}
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100"
+                >
+                  {[5, 10, 15, 20, 25, 30].map((m) => (
+                    <option key={m} value={m}>
+                      {m} mins
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+                  Note (optional)
+                </label>
+                <input
+                  type="text"
+                  value={crowdNote}
+                  onChange={(e) => setCrowdNote(e.target.value)}
+                  placeholder="Platform crowding / slow train"
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 flex items-end">
+                <button
+                  type="submit"
+                  disabled={crowdBusy}
+                  className="w-full rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-bold text-slate-950 transition-colors cursor-pointer"
+                >
+                  {crowdBusy ? "Saving..." : "Submit"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {crowdReports.length === 0 ? (
+            <div className="text-xs text-slate-500 py-2">
+              No active crowdsourced localized delays reported in the last 30
+              minutes.
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {crowdReports.map((r) => {
+                const lineSpec = MRT_LINE_SPECS.find(
+                  (l) => l.code === r.line_code.toUpperCase()
+                );
+                return (
+                  <div
+                    key={r.id}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs"
+                  >
+                    <span
+                      style={
+                        lineSpec
+                          ? { backgroundColor: lineSpec.bg, color: lineSpec.text }
+                          : undefined
+                      }
+                      className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                    >
+                      {r.line_code}
+                    </span>
+                    <span className="font-semibold text-white">
+                      {r.station_name}
+                    </span>
+                    <span className="font-mono font-bold text-amber-300">
+                      +{r.delay_minutes}m
+                    </span>
+                    <span className="text-slate-400 hidden sm:inline">
+                      · {r.note}
+                    </span>
+                    <span className="text-[10px] text-amber-200/70">
+                      ({r.remaining_minutes}m left)
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
