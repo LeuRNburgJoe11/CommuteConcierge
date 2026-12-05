@@ -236,6 +236,10 @@ export function App() {
   const busCardRef = useRef<HTMLDivElement | null>(null);
   const [busCardHighlight, setBusCardHighlight] = useState(false);
 
+  // Alternative route selection & mobile tab state
+  const [selectedItineraryIdx, setSelectedItineraryIdx] = useState(0);
+  const [mobileTab, setMobileTab] = useState<"map" | "route" | "buses">("map");
+
   // Multilingual transcript state (turn-by-turn bubbles + text input fallback)
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
   const [transcriptCollapsed, setTranscriptCollapsed] = useState(false);
@@ -382,6 +386,7 @@ export function App() {
           break;
         case "get_alternative_route":
           setRouteResult(event.data);
+          setSelectedItineraryIdx(0);
           break;
         case "get_bus_arrivals":
           setBusArrivals(event.data);
@@ -641,9 +646,14 @@ export function App() {
 
   const rainyAlert = isRainyForecast(weather?.forecast);
 
+  const activeItinerary =
+    routeResult?.itineraries?.[selectedItineraryIdx] ??
+    routeResult?.recommended ??
+    null;
+
   return (
     <div
-      className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col ${
+      className={`min-h-screen bg-[#060911] text-slate-100 flex flex-col pb-20 lg:pb-0 ${
         seniorMode ? "senior-mode" : ""
       }`}
     >
@@ -893,11 +903,53 @@ export function App() {
             </section>
           )}
 
+        {/* Mobile-First Segmented Tab Bar */}
+        <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-slate-800">
+          {(
+            [
+              { id: "map", label: ui.tabMap },
+              { id: "route", label: ui.tabRoute },
+              { id: "buses", label: ui.tabBuses },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMobileTab(tab.id)}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                mobileTab === tab.id
+                  ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT COLUMN (~58%): Voice Orb Bar + Interactive MRT Map + Crowdsourced Delays */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
-            {/* Compact Voice Orb + Language Pills Control Card */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/65 px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div
+            className={`lg:col-span-7 flex-col gap-4 ${
+              mobileTab === "map" ? "flex" : "hidden lg:flex"
+            }`}
+          >
+            {/* Compact Voice Orb + Language Pills Control Card with Ambient Glow */}
+            <section className="relative overflow-hidden rounded-2xl border border-slate-800 border-t-white/10 bg-slate-900/75 px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -left-10 -top-10 h-44 w-44 rounded-full blur-3xl transition-colors duration-500 ${
+                  orbMode === "listening"
+                    ? "bg-emerald-500/20"
+                    : orbMode === "thinking"
+                      ? "bg-violet-500/25"
+                      : orbMode === "speaking"
+                        ? "bg-cyan-500/25"
+                        : orbMode === "interrupted"
+                          ? "bg-rose-500/25"
+                          : "bg-slate-700/10"
+                }`}
+              />
               <div className="flex items-center gap-4">
                 <div className="relative flex items-center justify-center h-24 w-24 shrink-0">
                   {orbMode === "listening" && (
@@ -995,7 +1047,7 @@ export function App() {
                           : orbMode === "interrupted"
                             ? ui.interrupted
                             : orbMode === "thinking"
-                              ? `Checking LTA DataMall & OneMap${
+                              ? `${ui.checkingApis}${
                                   activeToolName ? ` (${activeToolName})` : "..."
                                 }`
                               : orbMode === "speaking"
@@ -1012,7 +1064,7 @@ export function App() {
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-slate-800 hover:bg-rose-600/20 text-slate-300 hover:text-rose-300 border border-slate-700 cursor-pointer"
                       >
                         <PhoneOff className="h-3 w-3" />
-                        End
+                        {ui.endCall}
                       </button>
                     )}
                   </div>
@@ -1083,6 +1135,7 @@ export function App() {
                   .then((data) => {
                     if (data) {
                       setRouteResult(data as AlternativeRouteResult);
+                      setSelectedItineraryIdx(0);
                     }
                   })
                   .catch(() => {});
@@ -1119,7 +1172,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 cursor-pointer"
                 >
                   <Clock className="h-3 w-3" />
-                  {crowdFormOpen ? "Close" : ui.reportDelayBtn}
+                  {crowdFormOpen ? ui.closeBtn : ui.reportDelayBtn}
                 </button>
               </div>
 
@@ -1179,7 +1232,7 @@ export function App() {
                       disabled={crowdBusy}
                       className="w-full rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-bold text-slate-950 cursor-pointer"
                     >
-                      {crowdBusy ? "..." : "Submit"}
+                      {crowdBusy ? "..." : ui.submitBtn}
                     </button>
                   </div>
                 </form>
@@ -1218,19 +1271,20 @@ export function App() {
                           +{r.delay_minutes}m
                         </span>
                         <span className="text-slate-400 hidden sm:inline">
-                          • Verified by {count} {count === 1 ? "commuter" : "commuters"}
+                          • {ui.verifiedBy} {count}{" "}
+                          {count === 1 ? ui.commuterUnit : ui.commutersUnit}
                         </span>
                         <span className="text-[10px] text-amber-200/80">
-                          • Expires in {r.remaining_minutes}m
+                          • {ui.expiresIn} {r.remaining_minutes}m
                         </span>
                         <button
                           type="button"
                           onClick={() => void confirmCrowdReport(r.id)}
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 text-[10px] font-semibold cursor-pointer"
-                          title="Confirm delay"
+                          title={ui.confirmBtn}
                         >
                           <ThumbsUp className="h-2.5 w-2.5" />
-                          Confirm
+                          {ui.confirmBtn}
                         </button>
                       </div>
                     );
@@ -1241,9 +1295,19 @@ export function App() {
           </div>
 
           {/* RIGHT COLUMN (~42%): Live Transcript + Recommended Reroute + Live Bus Arrival Board */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
+          <div
+            className={`lg:col-span-5 flex-col gap-4 ${
+              mobileTab === "route" || mobileTab === "buses"
+                ? "flex"
+                : "hidden lg:flex"
+            }`}
+          >
             {/* Live Multilingual Transcript Card with Turn Bubbles & Text Fallback */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-col gap-3">
+            <section
+              className={`rounded-2xl border border-slate-800 border-t-white/10 bg-slate-900/75 p-4 flex-col gap-3 shadow-lg ${
+                mobileTab === "buses" ? "hidden lg:flex" : "flex"
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                   <Languages className="h-4 w-4 text-cyan-400" />
@@ -1293,7 +1357,7 @@ export function App() {
                   <div className="max-h-44 overflow-y-auto space-y-2 pr-1 text-xs">
                     {turns.length === 0 ? (
                       <p className="text-slate-500 italic py-3 text-center">
-                        Speak into the mic or type a Singapore transit query below.
+                        {ui.waitingInput}
                       </p>
                     ) : (
                       turns.map((turn) => (
@@ -1313,7 +1377,9 @@ export function App() {
                                   : "text-cyan-400"
                               }`}
                             >
-                              {turn.role === "user" ? "Commuter" : "NaviGem@SG"}
+                              {turn.role === "user"
+                                ? ui.commuterLabel
+                                : ui.assistantLabel}
                             </span>
                             <span className="text-[10px] text-slate-500 font-mono">
                               {turn.time}
@@ -1351,7 +1417,11 @@ export function App() {
             </section>
 
             {/* Recommended Reroute Card */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 flex flex-col gap-3">
+            <section
+              className={`rounded-2xl border border-slate-800 border-t-white/10 bg-slate-900/70 p-4 flex-col gap-3 shadow-lg ${
+                mobileTab === "buses" ? "hidden lg:flex" : "flex"
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="h-7 w-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
@@ -1367,33 +1437,32 @@ export function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {routeResult?.recommended && (
+                  {activeItinerary && (
                     <>
                       <button
                         type="button"
                         onClick={() => {
-                          const rec = routeResult.recommended!;
-                          const legSummary = rec.legs
+                          const legSummary = activeItinerary.legs
                             .map((l) =>
                               l.mode === "WALK"
-                                ? `Walk ${l.duration_mins} minutes to ${l.to_name}`
-                                : `Take ${l.mode} ${l.route} from ${l.from_name} to ${l.to_name}`
+                                ? `${ui.walkLabel} ${l.duration_mins} min ${ui.toLabel} ${l.to_name}`
+                                : `${ui.boardLabel} ${l.mode} ${l.route} ${ui.atLabel} ${l.from_name}, ${ui.alightAtLabel} ${l.to_name}`
                             )
                             .join(". ");
                           speakOnDemand(
-                            `Route from ${routeResult.origin} to ${routeResult.destination}, ${rec.duration_mins} minutes, ${rec.transfers} transfers. ${legSummary}`,
+                            `${routeResult?.origin ?? ""} → ${routeResult?.destination ?? ""}, ${activeItinerary.duration_mins} min, ${activeItinerary.transfers} ${ui.transfers}. ${legSummary}`,
                             activeLang,
                             seniorMode
                           );
                         }}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 cursor-pointer"
-                        title="Read route aloud"
+                        title={ui.readRoute}
                       >
                         <Volume2 className="h-3 w-3" />
                         <span>{ui.readRoute}</span>
                       </button>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 tabular-nums">
-                        {routeResult.recommended.duration_mins} mins
+                        {activeItinerary.duration_mins}m
                       </span>
                     </>
                   )}
@@ -1411,21 +1480,35 @@ export function App() {
                 </div>
               )}
 
-              {!routeResult ? (
+              {orbMode === "thinking" && !routeResult ? (
+                <div className="space-y-2.5 animate-pulse py-2">
+                  <div className="h-12 rounded-xl bg-slate-800/70" />
+                  <div className="h-14 rounded-xl bg-slate-800/50" />
+                  <div className="h-14 rounded-xl bg-slate-800/40" />
+                </div>
+              ) : !routeResult ? (
                 <div className="flex flex-col gap-3 py-3 px-3 border border-dashed border-slate-800 rounded-xl bg-slate-950/40">
                   <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-900/70 border border-slate-800/80 p-2 text-center opacity-80">
                     <div>
-                      <div className="text-[10px] text-slate-500">Est. Time</div>
+                      <div className="text-[10px] text-slate-500">
+                        {ui.estTime}
+                      </div>
                       <div className="text-xs font-semibold text-slate-300">
-                        ~22 mins
+                        ~22 min
                       </div>
                     </div>
                     <div className="border-x border-slate-800">
-                      <div className="text-[10px] text-slate-500">Transfers</div>
-                      <div className="text-xs font-semibold text-slate-300">1</div>
+                      <div className="text-[10px] text-slate-500">
+                        {ui.transfers}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-300">
+                        1
+                      </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500">Est. Fare</div>
+                      <div className="text-[10px] text-slate-500">
+                        {ui.estFare}
+                      </div>
                       <div className="text-xs font-semibold text-slate-300">
                         ~$1.85
                       </div>
@@ -1452,31 +1535,61 @@ export function App() {
                 <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3">
                   {routeResult.error}
                 </div>
-              ) : routeResult.recommended ? (
+              ) : activeItinerary ? (
                 <div className="space-y-3">
+                  {/* Alternative Route Option Pills (shown naturally when OneMap returns >=2 itineraries) */}
+                  {routeResult.itineraries &&
+                    routeResult.itineraries.length > 1 && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {routeResult.itineraries.map((itin, idx) => {
+                          const isSelected = selectedItineraryIdx === idx;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => setSelectedItineraryIdx(idx)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                                isSelected
+                                  ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60"
+                                  : "bg-slate-950/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border-slate-800"
+                              }`}
+                            >
+                              <span>
+                                {ui.optionLabel} {idx + 1}
+                                {idx === 0 ? ` (${ui.fastestLabel})` : ""}
+                              </span>
+                              <span className="font-mono text-[10px] opacity-80">
+                                {itin.duration_mins}m
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                   <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 text-center">
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Duration
+                        {ui.duration}
                       </div>
                       <div className="text-sm font-bold text-white tabular-nums">
-                        {routeResult.recommended.duration_mins} mins
+                        {activeItinerary.duration_mins}m
                       </div>
                     </div>
                     <div className="border-x border-slate-800">
                       <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Walk
+                        {ui.walk}
                       </div>
                       <div className="text-sm font-bold text-slate-200 tabular-nums">
-                        {routeResult.recommended.walk_distance_m} m
+                        {activeItinerary.walk_distance_m} m
                       </div>
                     </div>
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Transfers
+                        {ui.transfers}
                       </div>
                       <div className="text-sm font-bold text-cyan-300 tabular-nums">
-                        {routeResult.recommended.transfers}
+                        {activeItinerary.transfers}
                       </div>
                     </div>
                   </div>
@@ -1501,16 +1614,16 @@ export function App() {
 
                     {stepGuidanceOpen && (
                       <div className="px-3 pb-3 pt-1 space-y-2 border-t border-slate-800/80">
-                        {routeResult.recommended.legs.map((leg, i) => (
+                        {activeItinerary.legs.map((leg, i) => (
                           <div
                             key={i}
                             className="rounded-lg bg-slate-900/90 border border-slate-700/80 px-3 py-2 text-xs text-white"
                           >
                             <div className="font-bold text-amber-300">
-                              Step {i + 1}:{" "}
+                              {ui.stepLabel} {i + 1}:{" "}
                               {leg.mode === "WALK"
-                                ? `Walk (${leg.duration_mins} min) to ${leg.to_name}`
-                                : `Board ${leg.mode} ${leg.route} at ${leg.from_name} → Alight at ${leg.to_name}`}
+                                ? `${ui.walkLabel} (${leg.duration_mins}m) ${ui.toLabel} ${leg.to_name}`
+                                : `${ui.boardLabel} ${leg.mode} ${leg.route} ${ui.atLabel} ${leg.from_name} → ${ui.alightAtLabel} ${leg.to_name}`}
                             </div>
                             <div className="mt-0.5 text-[11px] text-emerald-300">
                               ♿ {ui.liftHint}
@@ -1522,7 +1635,7 @@ export function App() {
                   </div>
 
                   <ol className="space-y-0 pl-2 max-h-64 overflow-y-auto pr-1">
-                    {routeResult.recommended.legs.map((leg, idx) => {
+                    {activeItinerary.legs.map((leg, idx) => {
                       const isWalk = leg.mode === "WALK";
                       const isBus = leg.mode === "BUS";
                       const railColor = isWalk
@@ -1568,7 +1681,7 @@ export function App() {
                                 </span>
                               </div>
                               <span className="text-xs text-slate-400 tabular-nums">
-                                {leg.duration_mins} min
+                                {leg.duration_mins}m
                               </span>
                             </div>
 
@@ -1579,7 +1692,7 @@ export function App() {
                             {leg.stop_code && (
                               <div className="mt-1.5 flex items-center gap-2 flex-wrap">
                                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-200 border border-slate-700">
-                                  Stop {leg.stop_code}
+                                  {ui.stopLabel} {leg.stop_code}
                                 </span>
                                 <button
                                   type="button"
@@ -1589,7 +1702,7 @@ export function App() {
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 cursor-pointer"
                                 >
                                   <Radio className="h-2.5 w-2.5 animate-pulse" />
-                                  Check Bus ETAs
+                                  {ui.checkBusEtas}
                                 </button>
                               </div>
                             )}
@@ -1601,7 +1714,7 @@ export function App() {
                 </div>
               ) : (
                 <div className="text-xs text-slate-400 py-4 text-center">
-                  No itineraries found.
+                  {ui.noItineraries}
                 </div>
               )}
             </section>
@@ -1609,7 +1722,9 @@ export function App() {
             {/* High-Contrast LTA Bus Arrival Board */}
             <section
               ref={busCardRef}
-              className={`rounded-2xl border bg-[#0F172A] p-4 flex flex-col gap-3 transition-all duration-300 ${
+              className={`rounded-2xl border border-t-white/10 bg-[#0F172A] p-4 flex-col gap-3 transition-all duration-300 shadow-lg ${
+                mobileTab === "route" ? "hidden lg:flex" : "flex"
+              } ${
                 busCardHighlight
                   ? "border-emerald-400 ring-2 ring-emerald-400/30"
                   : "border-slate-800"
@@ -1684,7 +1799,7 @@ export function App() {
                   type="text"
                   value={busStopInput}
                   onChange={(e) => setBusStopInput(e.target.value)}
-                  placeholder="Enter stop code (09048) or name (OPP BLK 223)..."
+                  placeholder={ui.enterStopPlaceholder}
                   className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
                 />
                 <button
@@ -1692,7 +1807,7 @@ export function App() {
                   disabled={busStopLoading || !busStopInput.trim()}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-200 border border-emerald-500/40 cursor-pointer"
                 >
-                  {busStopLoading ? "..." : "Check"}
+                  {busStopLoading ? "..." : ui.checkBtn}
                 </button>
               </form>
 
@@ -1710,41 +1825,46 @@ export function App() {
                 ))}
               </div>
 
-              {!busArrivals ? (
+              {busStopLoading || (orbMode === "thinking" && !busArrivals) ? (
+                <div className="space-y-2 animate-pulse py-2">
+                  <div className="h-14 rounded-xl bg-slate-800/70" />
+                  <div className="h-14 rounded-xl bg-slate-800/50" />
+                </div>
+              ) : !busArrivals ? (
                 <div className="flex flex-col gap-2.5 py-3 px-3 border border-dashed border-slate-700 rounded-xl bg-slate-950/60">
                   <div className="flex items-center justify-between">
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-400/40">
                       {ui.samplePreview}
                     </span>
                     <span className="text-[11px] text-slate-300">
-                      Stop 09048 (Orchard Stn)
+                      {ui.stopLabel} 09048 (Orchard Stn)
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 relative overflow-hidden">
                       <div className="text-[11px] font-semibold text-slate-200">
-                        Bus 14 · Next Bus
+                        Bus 14 · {ui.nextBus}
                       </div>
                       <div className="flex items-baseline justify-between mt-0.5">
                         <span className="text-base font-bold text-white tabular-nums">
                           3m
                         </span>
                         <span className="text-[10px] font-semibold text-emerald-400">
-                          Seats Avail
+                          {ui.seatsAvail}
                         </span>
                       </div>
                       <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#10B981]" />
                     </div>
                     <div className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 relative overflow-hidden">
                       <div className="text-[11px] font-semibold text-slate-200">
-                        Bus 190 · Subsequent
+                        Bus 190 · {ui.secondBus}
                       </div>
                       <div className="flex items-baseline justify-between mt-0.5">
                         <span className="text-base font-bold text-white tabular-nums">
                           11m
                         </span>
                         <span className="text-[10px] font-semibold text-amber-400">
-                          Standing
+                          {ui.standing}
                         </span>
                       </div>
                       <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#F59E0B]" />
@@ -1798,13 +1918,21 @@ export function App() {
                                 key={slotIdx}
                                 className="rounded-lg bg-slate-900/40 border border-slate-800/60 flex items-center justify-center text-[11px] text-slate-600"
                               >
-                                No Est.
+                                {ui.noEst}
                               </div>
                             );
                           }
 
                           const eta = formatBusEta(slot.eta_minutes);
                           const loadMeta = getLoadMeta(slot.load_code);
+                          const localizedLoad =
+                            slot.load_code === "SEA"
+                              ? ui.seatsAvail
+                              : slot.load_code === "SDA"
+                                ? ui.standing
+                                : slot.load_code === "LSD"
+                                  ? ui.limited
+                                  : ui.naLoad;
 
                           return (
                             <div
@@ -1813,7 +1941,7 @@ export function App() {
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                                  {slotIdx === 0 ? "Next" : "2nd"}
+                                  {slotIdx === 0 ? ui.nextBus : ui.secondBus}
                                 </span>
                                 {slot.type && (
                                   <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-[#334155] text-[#CBD5E1]">
@@ -1830,12 +1958,12 @@ export function App() {
                                       : "text-[#F8FAFC]"
                                   }`}
                                 >
-                                  {eta.text}
+                                  {eta.isArriving ? ui.arrivingNow : eta.text}
                                 </span>
                                 <span
                                   className={`text-[10px] font-medium ${loadMeta.textColor}`}
                                 >
-                                  {loadMeta.shortLabel}
+                                  {localizedLoad}
                                 </span>
                               </div>
 
@@ -1862,6 +1990,63 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* Mobile Sticky Bottom Voice Dock */}
+      <div className="lg:hidden fixed bottom-3 inset-x-3 z-40 rounded-2xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => void toggleMic()}
+          disabled={isConnecting}
+          className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 border cursor-pointer ${
+            orbMode === "listening"
+              ? "bg-emerald-950 border-[#10B981] text-[#10B981]"
+              : orbMode === "speaking"
+                ? "bg-cyan-950 border-[#06B6D4] text-cyan-200"
+                : orbMode === "thinking"
+                  ? "bg-slate-900 border-amber-400 text-amber-300"
+                  : "bg-slate-950 border-slate-700 text-emerald-400"
+          }`}
+          aria-label={isConnected ? "Toggle microphone" : "Connect voice"}
+        >
+          {orbMode === "offline" ? (
+            <Radio className="h-5 w-5" />
+          ) : orbMode === "muted" ? (
+            <MicOff className="h-5 w-5" />
+          ) : (
+            <Mic className="h-5 w-5" />
+          )}
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-bold text-white truncate">
+            {isConnecting
+              ? ui.connecting
+              : orbMode === "offline"
+                ? ui.tapOrbToStart
+                : orbMode === "thinking"
+                  ? ui.checkingApis
+                  : orbMode === "speaking"
+                    ? ui.speakingHint
+                    : orbMode === "listening"
+                      ? ui.listening
+                      : ui.micMuted}
+          </div>
+          <div className="text-[10px] text-slate-400">
+            {LANGUAGE_PILLS.find((p) => p.id === activeLang)?.label}
+          </div>
+        </div>
+
+        {isConnected && (
+          <button
+            type="button"
+            onClick={disconnect}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40 cursor-pointer"
+          >
+            <PhoneOff className="h-3.5 w-3.5" />
+            {ui.endCall}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
