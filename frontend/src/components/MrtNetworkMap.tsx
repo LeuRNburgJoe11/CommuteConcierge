@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { AlertTriangle, Clock, MapPin, Navigation, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  MapPin,
+  Navigation,
+  RotateCcw,
+} from "lucide-react";
 import type {
   LocalizedDelayReport,
   TrainDisruption,
@@ -10,6 +16,7 @@ interface StationNode {
   x: number;
   y: number;
   lines: string[];
+  label?: boolean;
   labelPos?: "top" | "bottom" | "left" | "right";
 }
 
@@ -19,35 +26,179 @@ interface LinePath {
   points: string[];
 }
 
+/**
+ * Coordinates & topology aligned to the 2026 LTA Singapore MRT System Map (SM-26-01-EN).
+ */
 const STATIONS: readonly StationNode[] = [
-  { name: "Choa Chu Kang", x: 115, y: 115, lines: ["NSL"], labelPos: "left" },
-  { name: "Woodlands", x: 255, y: 55, lines: ["NSL", "TEL"], labelPos: "top" },
-  { name: "Bright Hill", x: 385, y: 105, lines: ["TEL"], labelPos: "top" },
-  { name: "Bishan", x: 435, y: 155, lines: ["NSL", "CCL"], labelPos: "right" },
-  { name: "Punggol", x: 660, y: 55, lines: ["NEL"], labelPos: "right" },
-  { name: "Sengkang", x: 605, y: 95, lines: ["NEL"], labelPos: "right" },
-  { name: "Serangoon", x: 540, y: 145, lines: ["NEL", "CCL"], labelPos: "right" },
+  // North / NSL & TEL North
+  { name: "Woodlands North", x: 255, y: 45, lines: ["TEL"], label: true, labelPos: "right" },
+  { name: "Woodlands", x: 275, y: 80, lines: ["NSL", "TEL"], label: true, labelPos: "top" },
+  { name: "Marsiling", x: 225, y: 100, lines: ["NSL"], label: false },
+  { name: "Kranji", x: 195, y: 135, lines: ["NSL"], label: false },
+  { name: "Yew Tee", x: 195, y: 175, lines: ["NSL"], label: false },
+  { name: "Choa Chu Kang", x: 195, y: 215, lines: ["NSL"], label: true, labelPos: "left" },
+  { name: "Bukit Gombak", x: 195, y: 260, lines: ["NSL"], label: false },
+  { name: "Bukit Batok", x: 195, y: 300, lines: ["NSL"], label: false },
 
-  { name: "Jurong East", x: 95, y: 215, lines: ["NSL", "EWL"], labelPos: "left" },
-  { name: "Buona Vista", x: 205, y: 245, lines: ["EWL", "CCL"], labelPos: "bottom" },
-  { name: "Botanic Gardens", x: 270, y: 185, lines: ["CCL", "DTL"], labelPos: "left" },
-  { name: "Newton", x: 390, y: 195, lines: ["NSL", "DTL"], labelPos: "left" },
-  { name: "Little India", x: 470, y: 205, lines: ["NEL", "DTL"], labelPos: "right" },
+  { name: "Admiralty", x: 330, y: 80, lines: ["NSL"], label: false },
+  { name: "Sembawang", x: 385, y: 80, lines: ["NSL"], label: false },
+  { name: "Canberra", x: 435, y: 80, lines: ["NSL"], label: false },
+  { name: "Yishun", x: 475, y: 108, lines: ["NSL"], label: true, labelPos: "right" },
+  { name: "Khatib", x: 485, y: 140, lines: ["NSL"], label: false },
+  { name: "Yio Chu Kang", x: 485, y: 172, lines: ["NSL"], label: false },
+  { name: "Ang Mo Kio", x: 485, y: 204, lines: ["NSL"], label: true, labelPos: "right" },
+  { name: "Bishan", x: 485, y: 238, lines: ["NSL", "CCL"], label: true, labelPos: "right" },
+  { name: "Braddell", x: 485, y: 266, lines: ["NSL"], label: false },
+  { name: "Toa Payoh", x: 485, y: 292, lines: ["NSL"], label: true, labelPos: "right" },
+  { name: "Novena", x: 485, y: 318, lines: ["NSL"], label: false },
 
-  { name: "Orchard", x: 345, y: 240, lines: ["NSL", "TEL"], labelPos: "left" },
-  { name: "Somerset", x: 385, y: 255, lines: ["NSL"], labelPos: "top" },
-  { name: "Dhoby Ghaut", x: 435, y: 265, lines: ["NSL", "NEL", "CCL"], labelPos: "right" },
-  { name: "Bugis", x: 525, y: 250, lines: ["EWL", "DTL"], labelPos: "top" },
-  { name: "Paya Lebar", x: 625, y: 225, lines: ["EWL", "CCL"], labelPos: "top" },
-  { name: "Tampines", x: 725, y: 195, lines: ["EWL", "DTL"], labelPos: "top" },
-  { name: "Changi Airport", x: 810, y: 235, lines: ["EWL"], labelPos: "bottom" },
+  // TEL Spine
+  { name: "Woodlands South", x: 308, y: 108, lines: ["TEL"], label: false },
+  { name: "Springleaf", x: 342, y: 130, lines: ["TEL"], label: false },
+  { name: "Lentor", x: 372, y: 150, lines: ["TEL"], label: false },
+  { name: "Mayflower", x: 392, y: 175, lines: ["TEL"], label: false },
+  { name: "Bright Hill", x: 400, y: 198, lines: ["TEL"], label: true, labelPos: "left" },
+  { name: "Upper Thomson", x: 400, y: 218, lines: ["TEL"], label: false },
+  { name: "Caldecott", x: 400, y: 238, lines: ["CCL", "TEL"], label: true, labelPos: "left" },
+  { name: "Stevens", x: 400, y: 320, lines: ["DTL", "TEL"], label: true, labelPos: "left" },
+  { name: "Napier", x: 395, y: 345, lines: ["TEL"], label: false },
+  { name: "Orchard Boulevard", x: 412, y: 358, lines: ["TEL"], label: false },
+  { name: "Orchard", x: 435, y: 365, lines: ["NSL", "TEL"], label: true, labelPos: "left" },
+  { name: "Great World", x: 435, y: 396, lines: ["TEL"], label: false },
+  { name: "Havelock", x: 440, y: 425, lines: ["TEL"], label: false },
 
-  { name: "Labrador Park", x: 220, y: 315, lines: ["CCL"], labelPos: "left" },
-  { name: "HarbourFront", x: 295, y: 350, lines: ["NEL", "CCL"], labelPos: "bottom" },
-  { name: "Outram Park", x: 365, y: 325, lines: ["EWL", "NEL", "TEL"], labelPos: "left" },
-  { name: "City Hall", x: 470, y: 295, lines: ["NSL", "EWL"], labelPos: "right" },
-  { name: "Raffles Place", x: 465, y: 335, lines: ["NSL", "EWL"], labelPos: "left" },
-  { name: "Marina Bay", x: 515, y: 365, lines: ["NSL", "CCL", "DTL", "TEL"], labelPos: "bottom" },
+  // West EWL
+  { name: "Tuas Link", x: 58, y: 235, lines: ["EWL"], label: true, labelPos: "right" },
+  { name: "Tuas West Road", x: 58, y: 265, lines: ["EWL"], label: false },
+  { name: "Tuas Crescent", x: 58, y: 295, lines: ["EWL"], label: false },
+  { name: "Gul Circle", x: 58, y: 325, lines: ["EWL"], label: false },
+  { name: "Joo Koon", x: 58, y: 352, lines: ["EWL"], label: false },
+  { name: "Pioneer", x: 58, y: 376, lines: ["EWL"], label: false },
+  { name: "Boon Lay", x: 96, y: 376, lines: ["EWL"], label: true, labelPos: "bottom" },
+  { name: "Lakeside", x: 128, y: 376, lines: ["EWL"], label: false },
+  { name: "Chinese Garden", x: 160, y: 376, lines: ["EWL"], label: false },
+  { name: "Jurong East", x: 195, y: 360, lines: ["NSL", "EWL"], label: true, labelPos: "bottom" },
+  { name: "Clementi", x: 236, y: 376, lines: ["EWL"], label: false },
+  { name: "Dover", x: 272, y: 376, lines: ["EWL"], label: false },
+  { name: "Buona Vista", x: 308, y: 376, lines: ["EWL", "CCL"], label: true, labelPos: "top" },
+  { name: "Commonwealth", x: 342, y: 394, lines: ["EWL"], label: false },
+  { name: "Queenstown", x: 368, y: 408, lines: ["EWL"], label: false },
+  { name: "Redhill", x: 394, y: 424, lines: ["EWL"], label: false },
+  { name: "Tiong Bahru", x: 418, y: 438, lines: ["EWL"], label: false },
+  { name: "Outram Park", x: 445, y: 455, lines: ["EWL", "NEL", "TEL"], label: true, labelPos: "left" },
+  { name: "Tanjong Pagar", x: 492, y: 472, lines: ["EWL"], label: false },
+
+  // DTL Bukit Panjang -> Central
+  { name: "Bukit Panjang", x: 255, y: 195, lines: ["DTL"], label: true, labelPos: "right" },
+  { name: "Cashew", x: 265, y: 218, lines: ["DTL"], label: false },
+  { name: "Hillview", x: 275, y: 240, lines: ["DTL"], label: false },
+  { name: "Beauty World", x: 285, y: 260, lines: ["DTL"], label: false },
+  { name: "King Albert Park", x: 295, y: 278, lines: ["DTL"], label: false },
+  { name: "Sixth Avenue", x: 310, y: 290, lines: ["DTL"], label: false },
+  { name: "Tan Kah Kee", x: 325, y: 295, lines: ["DTL"], label: false },
+  { name: "Botanic Gardens", x: 342, y: 298, lines: ["CCL", "DTL"], label: true, labelPos: "top" },
+  { name: "Newton", x: 465, y: 340, lines: ["NSL", "DTL"], label: true, labelPos: "right" },
+
+  // Central / City Core
+  { name: "Somerset", x: 455, y: 388, lines: ["NSL"], label: false },
+  { name: "Dhoby Ghaut", x: 495, y: 402, lines: ["NSL", "NEL", "CCL"], label: true, labelPos: "right" },
+  { name: "Little India", x: 516, y: 362, lines: ["NEL", "DTL"], label: true, labelPos: "left" },
+  { name: "Rochor", x: 545, y: 378, lines: ["DTL"], label: false },
+  { name: "Bugis", x: 595, y: 392, lines: ["EWL", "DTL"], label: true, labelPos: "top" },
+  { name: "Bras Basah", x: 542, y: 404, lines: ["CCL"], label: false },
+  { name: "Bencoolen", x: 525, y: 392, lines: ["DTL"], label: false },
+  { name: "Fort Canning", x: 472, y: 416, lines: ["DTL"], label: false },
+  { name: "Clarke Quay", x: 490, y: 420, lines: ["NEL"], label: false },
+  { name: "Chinatown", x: 475, y: 435, lines: ["NEL", "DTL"], label: true, labelPos: "left" },
+  { name: "City Hall", x: 545, y: 425, lines: ["NSL", "EWL"], label: true, labelPos: "right" },
+  { name: "Esplanade", x: 582, y: 425, lines: ["CCL"], label: false },
+  { name: "Promenade", x: 626, y: 435, lines: ["CCL", "DTL"], label: true, labelPos: "right" },
+  { name: "Raffles Place", x: 545, y: 460, lines: ["NSL", "EWL"], label: true, labelPos: "left" },
+  { name: "Telok Ayer", x: 520, y: 465, lines: ["DTL"], label: false },
+  { name: "Maxwell", x: 475, y: 468, lines: ["TEL"], label: false },
+  { name: "Shenton Way", x: 520, y: 488, lines: ["TEL"], label: false },
+  { name: "Downtown", x: 584, y: 480, lines: ["DTL"], label: false },
+  { name: "Bayfront", x: 606, y: 464, lines: ["CCL", "DTL"], label: true, labelPos: "right" },
+  { name: "Marina Bay", x: 565, y: 495, lines: ["NSL", "CCL", "DTL", "TEL"], label: true, labelPos: "bottom" },
+  { name: "Marina South Pier", x: 586, y: 522, lines: ["NSL"], label: false },
+  { name: "Gardens by the Bay", x: 645, y: 480, lines: ["TEL"], label: true, labelPos: "bottom" },
+
+  // CCL West/South Loop -> HarbourFront
+  { name: "Marymount", x: 440, y: 238, lines: ["CCL"], label: false },
+  { name: "Farrer Road", x: 325, y: 326, lines: ["CCL"], label: false },
+  { name: "Holland Village", x: 315, y: 350, lines: ["CCL"], label: false },
+  { name: "one-north", x: 315, y: 400, lines: ["CCL"], label: false },
+  { name: "Kent Ridge", x: 325, y: 425, lines: ["CCL"], label: false },
+  { name: "Haw Par Villa", x: 340, y: 450, lines: ["CCL"], label: false },
+  { name: "Pasir Panjang", x: 354, y: 470, lines: ["CCL"], label: false },
+  { name: "Labrador Park", x: 368, y: 486, lines: ["CCL"], label: true, labelPos: "left" },
+  { name: "Telok Blangah", x: 386, y: 500, lines: ["CCL"], label: false },
+  { name: "HarbourFront", x: 405, y: 506, lines: ["NEL", "CCL"], label: true, labelPos: "bottom" },
+  { name: "Keppel", x: 452, y: 516, lines: ["CCL"], label: false },
+  { name: "Cantonment", x: 492, y: 516, lines: ["CCL"], label: false },
+  { name: "Prince Edward Road", x: 528, y: 516, lines: ["CCL"], label: false },
+
+  // NEL North-East
+  { name: "Farrer Park", x: 536, y: 336, lines: ["NEL"], label: false },
+  { name: "Boon Keng", x: 556, y: 312, lines: ["NEL"], label: false },
+  { name: "Potong Pasir", x: 576, y: 288, lines: ["NEL"], label: false },
+  { name: "Woodleigh", x: 596, y: 264, lines: ["NEL"], label: false },
+  { name: "Serangoon", x: 616, y: 238, lines: ["NEL", "CCL"], label: true, labelPos: "right" },
+  { name: "Lorong Chuan", x: 556, y: 238, lines: ["CCL"], label: false },
+  { name: "Kovan", x: 642, y: 212, lines: ["NEL"], label: false },
+  { name: "Hougang", x: 668, y: 186, lines: ["NEL"], label: true, labelPos: "left" },
+  { name: "Buangkok", x: 694, y: 160, lines: ["NEL"], label: false },
+  { name: "Sengkang", x: 720, y: 134, lines: ["NEL"], label: true, labelPos: "left" },
+  { name: "Punggol", x: 746, y: 108, lines: ["NEL"], label: true, labelPos: "left" },
+  { name: "Punggol Coast", x: 772, y: 82, lines: ["NEL"], label: true, labelPos: "right" },
+
+  // East EWL + CCL East + DTL East + TEL East
+  { name: "Bartley", x: 646, y: 256, lines: ["CCL"], label: false },
+  { name: "Tai Seng", x: 670, y: 278, lines: ["CCL"], label: false },
+  { name: "MacPherson", x: 690, y: 300, lines: ["CCL", "DTL"], label: true, labelPos: "left" },
+  { name: "Paya Lebar", x: 700, y: 330, lines: ["EWL", "CCL"], label: true, labelPos: "right" },
+  { name: "Dakota", x: 700, y: 354, lines: ["CCL"], label: false },
+  { name: "Mountbatten", x: 692, y: 374, lines: ["CCL"], label: false },
+  { name: "Stadium", x: 674, y: 394, lines: ["CCL"], label: false },
+  { name: "Nicoll Highway", x: 650, y: 414, lines: ["CCL"], label: false },
+
+  { name: "Lavender", x: 624, y: 374, lines: ["EWL"], label: false },
+  { name: "Kallang", x: 650, y: 358, lines: ["EWL"], label: false },
+  { name: "Aljunied", x: 675, y: 344, lines: ["EWL"], label: false },
+  { name: "Eunos", x: 734, y: 314, lines: ["EWL"], label: false },
+  { name: "Kembangan", x: 764, y: 298, lines: ["EWL"], label: false },
+  { name: "Bedok", x: 796, y: 282, lines: ["EWL"], label: true, labelPos: "top" },
+  { name: "Tanah Merah", x: 836, y: 268, lines: ["EWL"], label: true, labelPos: "left" },
+  { name: "Simei", x: 856, y: 242, lines: ["EWL"], label: false },
+  { name: "Tampines", x: 866, y: 212, lines: ["EWL", "DTL"], label: true, labelPos: "top" },
+  { name: "Pasir Ris", x: 866, y: 172, lines: ["EWL"], label: true, labelPos: "right" },
+  { name: "Expo", x: 886, y: 295, lines: ["EWL", "DTL"], label: true, labelPos: "right" },
+  { name: "Changi Airport", x: 948, y: 295, lines: ["EWL"], label: true, labelPos: "top" },
+
+  // DTL East
+  { name: "Jalan Besar", x: 562, y: 366, lines: ["DTL"], label: false },
+  { name: "Bendemeer", x: 590, y: 348, lines: ["DTL"], label: false },
+  { name: "Geylang Bahru", x: 620, y: 330, lines: ["DTL"], label: false },
+  { name: "Mattar", x: 655, y: 315, lines: ["DTL"], label: false },
+  { name: "Ubi", x: 720, y: 280, lines: ["DTL"], label: false },
+  { name: "Kaki Bukit", x: 745, y: 260, lines: ["DTL"], label: false },
+  { name: "Bedok North", x: 772, y: 240, lines: ["DTL"], label: false },
+  { name: "Bedok Reservoir", x: 800, y: 222, lines: ["DTL"], label: false },
+  { name: "Tampines West", x: 832, y: 212, lines: ["DTL"], label: false },
+  { name: "Tampines East", x: 906, y: 235, lines: ["DTL"], label: false },
+  { name: "Upper Changi", x: 906, y: 265, lines: ["DTL"], label: false },
+  { name: "Xilin", x: 886, y: 325, lines: ["DTL"], label: false },
+  { name: "Sungei Bedok", x: 886, y: 356, lines: ["DTL", "TEL"], label: true, labelPos: "right" },
+
+  // TEL East Coast
+  { name: "Tanjong Rhu", x: 702, y: 448, lines: ["TEL"], label: false },
+  { name: "Katong Park", x: 736, y: 430, lines: ["TEL"], label: false },
+  { name: "Tanjong Katong", x: 766, y: 414, lines: ["TEL"], label: false },
+  { name: "Marine Parade", x: 796, y: 398, lines: ["TEL"], label: true, labelPos: "bottom" },
+  { name: "Marine Terrace", x: 826, y: 384, lines: ["TEL"], label: false },
+  { name: "Siglap", x: 850, y: 372, lines: ["TEL"], label: false },
+  { name: "Bayshore", x: 868, y: 363, lines: ["TEL"], label: false },
+  { name: "Bedok South", x: 878, y: 359, lines: ["TEL"], label: false },
 ];
 
 const STATION_MAP = new Map(STATIONS.map((s) => [s.name, s]));
@@ -58,9 +209,24 @@ const LINE_PATHS: readonly LinePath[] = [
     color: "#D42E12",
     points: [
       "Jurong East",
+      "Bukit Batok",
+      "Bukit Gombak",
       "Choa Chu Kang",
+      "Yew Tee",
+      "Kranji",
+      "Marsiling",
       "Woodlands",
+      "Admiralty",
+      "Sembawang",
+      "Canberra",
+      "Yishun",
+      "Khatib",
+      "Yio Chu Kang",
+      "Ang Mo Kio",
       "Bishan",
+      "Braddell",
+      "Toa Payoh",
+      "Novena",
       "Newton",
       "Orchard",
       "Somerset",
@@ -68,22 +234,52 @@ const LINE_PATHS: readonly LinePath[] = [
       "City Hall",
       "Raffles Place",
       "Marina Bay",
+      "Marina South Pier",
     ],
   },
   {
     code: "EWL",
     color: "#009645",
     points: [
+      "Tuas Link",
+      "Tuas West Road",
+      "Tuas Crescent",
+      "Gul Circle",
+      "Joo Koon",
+      "Pioneer",
+      "Boon Lay",
+      "Lakeside",
+      "Chinese Garden",
       "Jurong East",
+      "Clementi",
+      "Dover",
       "Buona Vista",
+      "Commonwealth",
+      "Queenstown",
+      "Redhill",
+      "Tiong Bahru",
       "Outram Park",
+      "Tanjong Pagar",
       "Raffles Place",
       "City Hall",
       "Bugis",
+      "Lavender",
+      "Kallang",
+      "Aljunied",
       "Paya Lebar",
+      "Eunos",
+      "Kembangan",
+      "Bedok",
+      "Tanah Merah",
+      "Simei",
       "Tampines",
-      "Changi Airport",
+      "Pasir Ris",
     ],
+  },
+  {
+    code: "EWL-CG",
+    color: "#009645",
+    points: ["Tanah Merah", "Expo", "Changi Airport"],
   },
   {
     code: "NEL",
@@ -91,49 +287,138 @@ const LINE_PATHS: readonly LinePath[] = [
     points: [
       "HarbourFront",
       "Outram Park",
+      "Chinatown",
+      "Clarke Quay",
       "Dhoby Ghaut",
       "Little India",
+      "Farrer Park",
+      "Boon Keng",
+      "Potong Pasir",
+      "Woodleigh",
       "Serangoon",
+      "Kovan",
+      "Hougang",
+      "Buangkok",
       "Sengkang",
       "Punggol",
+      "Punggol Coast",
     ],
   },
   {
     code: "CCL",
     color: "#FA9E0D",
     points: [
-      "HarbourFront",
-      "Labrador Park",
-      "Buona Vista",
-      "Botanic Gardens",
-      "Bishan",
-      "Serangoon",
-      "Paya Lebar",
-      "Marina Bay",
       "Dhoby Ghaut",
+      "Bras Basah",
+      "Esplanade",
+      "Promenade",
+      "Nicoll Highway",
+      "Stadium",
+      "Mountbatten",
+      "Dakota",
+      "Paya Lebar",
+      "MacPherson",
+      "Tai Seng",
+      "Bartley",
+      "Serangoon",
+      "Lorong Chuan",
+      "Bishan",
+      "Marymount",
+      "Caldecott",
+      "Botanic Gardens",
+      "Farrer Road",
+      "Holland Village",
+      "Buona Vista",
+      "one-north",
+      "Kent Ridge",
+      "Haw Par Villa",
+      "Pasir Panjang",
+      "Labrador Park",
+      "Telok Blangah",
+      "HarbourFront",
+      "Keppel",
+      "Cantonment",
+      "Prince Edward Road",
+      "Marina Bay",
+      "Bayfront",
+      "Promenade",
     ],
   },
   {
     code: "DTL",
     color: "#005EC4",
     points: [
+      "Bukit Panjang",
+      "Cashew",
+      "Hillview",
+      "Beauty World",
+      "King Albert Park",
+      "Sixth Avenue",
+      "Tan Kah Kee",
       "Botanic Gardens",
+      "Stevens",
       "Newton",
       "Little India",
+      "Rochor",
       "Bugis",
-      "Marina Bay",
+      "Promenade",
+      "Bayfront",
+      "Downtown",
+      "Telok Ayer",
+      "Chinatown",
+      "Fort Canning",
+      "Bencoolen",
+      "Jalan Besar",
+      "Bendemeer",
+      "Geylang Bahru",
+      "Mattar",
+      "MacPherson",
+      "Ubi",
+      "Kaki Bukit",
+      "Bedok North",
+      "Bedok Reservoir",
+      "Tampines West",
       "Tampines",
+      "Tampines East",
+      "Upper Changi",
+      "Expo",
+      "Xilin",
+      "Sungei Bedok",
     ],
   },
   {
     code: "TEL",
     color: "#9D5B25",
     points: [
+      "Woodlands North",
       "Woodlands",
+      "Woodlands South",
+      "Springleaf",
+      "Lentor",
+      "Mayflower",
       "Bright Hill",
+      "Upper Thomson",
+      "Caldecott",
+      "Stevens",
+      "Napier",
+      "Orchard Boulevard",
       "Orchard",
+      "Great World",
+      "Havelock",
       "Outram Park",
+      "Maxwell",
+      "Shenton Way",
       "Marina Bay",
+      "Gardens by the Bay",
+      "Tanjong Rhu",
+      "Katong Park",
+      "Tanjong Katong",
+      "Marine Parade",
+      "Marine Terrace",
+      "Siglap",
+      "Bayshore",
+      "Bedok South",
+      "Sungei Bedok",
     ],
   },
 ];
@@ -154,6 +439,7 @@ export function MrtNetworkMap({
   const [origin, setOrigin] = useState<string | null>(null);
   const [destination, setDestination] = useState<string | null>(null);
   const [inspectedStation, setInspectedStation] = useState<string | null>(null);
+  const [hoveredStation, setHoveredStation] = useState<string | null>(null);
 
   const disruptedLines = new Set(
     disruptions.map((d) => d.line_code.toUpperCase())
@@ -212,7 +498,7 @@ export function MrtNetworkMap({
           </div>
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Interactive Singapore MRT Network Map
+              Interactive Singapore MRT Network Map (LTA 2026)
             </h2>
             <p className="text-xs text-slate-400">
               Click any 2 stations to route via Gemini Live · Amber = Localized
@@ -243,14 +529,13 @@ export function MrtNetworkMap({
       </div>
 
       {/* Schematic SVG Map */}
-      <div className="relative rounded-xl bg-slate-950/90 border border-slate-800/90 overflow-hidden">
+      <div className="relative rounded-xl bg-slate-950/95 border border-slate-800/90 overflow-hidden">
         <svg
-          viewBox="0 0 860 400"
-          className="w-full h-auto min-h-[240px] select-none"
+          viewBox="0 0 1000 545"
+          className="w-full h-auto min-h-[260px] select-none"
           role="img"
           aria-label="Interactive Singapore MRT Network Map"
         >
-          {/* Subtle grid backdrop */}
           <defs>
             <pattern
               id="mrt-grid"
@@ -263,20 +548,21 @@ export function MrtNetworkMap({
                 fill="none"
                 stroke="#1e293b"
                 strokeWidth="0.6"
-                opacity="0.45"
+                opacity="0.4"
               />
             </pattern>
           </defs>
-          <rect width="860" height="400" fill="url(#mrt-grid)" />
+          <rect width="1000" height="545" fill="url(#mrt-grid)" />
 
           {/* MRT Line Polylines */}
           {LINE_PATHS.map((line) => {
+            const baseCode = line.code.split("-")[0];
             const coords = line.points
               .map((name) => STATION_MAP.get(name))
               .filter((s): s is StationNode => Boolean(s))
               .map((s) => `${s.x},${s.y}`)
               .join(" ");
-            const lineDisrupted = disruptedLines.has(line.code);
+            const lineDisrupted = disruptedLines.has(baseCode);
 
             return (
               <g key={line.code}>
@@ -295,10 +581,10 @@ export function MrtNetworkMap({
                   points={coords}
                   fill="none"
                   stroke={line.color}
-                  strokeWidth="4.5"
+                  strokeWidth="4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity={lineDisrupted ? 0.95 : 0.85}
+                  opacity={lineDisrupted ? 0.95 : 0.88}
                 />
               </g>
             );
@@ -311,20 +597,28 @@ export function MrtNetworkMap({
             const crowdReport = crowdByStation.get(lower);
             const isOrigin = origin === station.name;
             const isDest = destination === station.name;
+            const isHovered = hoveredStation === station.name;
             const isInterchange = station.lines.length > 1;
+            const showLabel =
+              station.label ||
+              isHovered ||
+              isOrigin ||
+              isDest ||
+              isDisruptedNode ||
+              Boolean(crowdReport);
 
             const labelDx =
               station.labelPos === "left"
-                ? -11
+                ? -10
                 : station.labelPos === "right"
-                  ? 11
+                  ? 10
                   : 0;
             const labelDy =
               station.labelPos === "top"
-                ? -12
+                ? -11
                 : station.labelPos === "bottom"
-                  ? 18
-                  : 4;
+                  ? 17
+                  : 3.5;
             const textAnchor =
               station.labelPos === "left"
                 ? "end"
@@ -337,39 +631,42 @@ export function MrtNetworkMap({
                 key={station.name}
                 transform={`translate(${station.x}, ${station.y})`}
                 onClick={() => handleStationClick(station)}
+                onMouseEnter={() => setHoveredStation(station.name)}
+                onMouseLeave={() => setHoveredStation(null)}
                 className="cursor-pointer group"
               >
-                {/* Disruption or Crowdsourced Delay Halo */}
+                <title>
+                  {station.name} ({station.lines.join(", ")})
+                </title>
+
                 {isDisruptedNode && (
                   <circle
-                    r="13"
+                    r="12"
                     fill="#EF4444"
-                    opacity="0.3"
+                    opacity="0.35"
                     className="animate-ping"
                   />
                 )}
                 {!isDisruptedNode && crowdReport && (
                   <circle
-                    r="12"
+                    r="11"
                     fill="#F59E0B"
-                    opacity="0.32"
+                    opacity="0.35"
                     className="animate-pulse"
                   />
                 )}
 
-                {/* Origin / Destination Selection Ring */}
                 {(isOrigin || isDest) && (
                   <circle
-                    r="11"
+                    r="10.5"
                     fill="none"
                     stroke={isOrigin ? "#10B981" : "#06B6D4"}
                     strokeWidth="2.5"
                   />
                 )}
 
-                {/* Station Circle */}
                 <circle
-                  r={isInterchange ? 6.5 : 5}
+                  r={isInterchange ? 5.8 : 3.8}
                   fill={
                     isDisruptedNode
                       ? "#EF4444"
@@ -382,35 +679,42 @@ export function MrtNetworkMap({
                       ? "#FCA5A5"
                       : crowdReport
                         ? "#FDE68A"
-                        : "#F8FAFC"
+                        : isInterchange
+                          ? "#F8FAFC"
+                          : "#CBD5E1"
                   }
-                  strokeWidth="2.2"
+                  strokeWidth={isInterchange ? 2.1 : 1.5}
                   className="transition-transform group-hover:scale-125"
                 />
 
-                {/* Station Label */}
-                <text
-                  x={labelDx}
-                  y={labelDy}
-                  textAnchor={textAnchor}
-                  fill={
-                    isOrigin
-                      ? "#34D399"
-                      : isDest
-                        ? "#22D3EE"
-                        : isDisruptedNode
-                          ? "#FCA5A5"
-                          : crowdReport
-                            ? "#FCD34D"
-                            : "#CBD5E1"
-                  }
-                  fontSize="10.5"
-                  fontWeight={isInterchange || isOrigin || isDest ? "700" : "500"}
-                  className="pointer-events-none"
-                >
-                  {station.name}
-                  {crowdReport ? ` (+${crowdReport.delay_minutes}m)` : ""}
-                </text>
+                {showLabel && (
+                  <text
+                    x={labelDx}
+                    y={labelDy}
+                    textAnchor={textAnchor}
+                    fill={
+                      isOrigin
+                        ? "#34D399"
+                        : isDest
+                          ? "#22D3EE"
+                          : isDisruptedNode
+                            ? "#FCA5A5"
+                            : crowdReport
+                              ? "#FCD34D"
+                              : "#E2E8F0"
+                    }
+                    fontSize={isHovered ? "11" : "9.5"}
+                    fontWeight={
+                      isInterchange || isOrigin || isDest || isHovered
+                        ? "700"
+                        : "500"
+                    }
+                    className="pointer-events-none"
+                  >
+                    {station.name}
+                    {crowdReport ? ` (+${crowdReport.delay_minutes}m)` : ""}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -429,8 +733,8 @@ export function MrtNetworkMap({
             </span>
             {inspectedCrowd && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                <Clock className="h-3 w-3" />
-                +{inspectedCrowd.delay_minutes}m delay ({inspectedCrowd.remaining_minutes}m left):{" "}
+                <Clock className="h-3 w-3" />+{inspectedCrowd.delay_minutes}m
+                delay ({inspectedCrowd.remaining_minutes}m left):{" "}
                 {inspectedCrowd.note}
               </span>
             )}
