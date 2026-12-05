@@ -327,18 +327,55 @@ async def handle_live_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=1008)
         return
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options={"api_version": "v1beta"},
+    )
     config = _build_live_config()
 
+    candidate_models = list(
+        dict.fromkeys(
+            [
+                GEMINI_LIVE_MODEL,
+                "gemini-3.1-flash-live-preview",
+                "gemini-2.5-flash-native-audio-preview-12-2025",
+            ]
+        )
+    )
+
     try:
-        async with client.aio.live.connect(
-            model=GEMINI_LIVE_MODEL, config=config
-        ) as session:
+        session_cm = None
+        active_model = GEMINI_LIVE_MODEL
+        last_exc: Exception | None = None
+
+        for idx, model_name in enumerate(candidate_models):
+            cm = client.aio.live.connect(model=model_name, config=config)
+            try:
+                session = await cm.__aenter__()
+                session_cm = cm
+                active_model = model_name
+                break
+            except Exception as exc:
+                last_exc = exc
+                err_text = str(exc)
+                if "404" in err_text and idx < len(candidate_models) - 1:
+                    logger.warning(
+                        "Live model '%s' returned 404; trying fallback model.",
+                        model_name,
+                    )
+                    continue
+                raise
+
+        if session_cm is None:
+            raise last_exc or RuntimeError("Failed to open Gemini Live session.")
+
+        try:
+            logger.info("Gemini Live session opened with model: %s", active_model)
             await _safe_send_json(
                 websocket,
                 {
                     "type": "session_ready",
-                    "model": GEMINI_LIVE_MODEL,
+                    "model": active_model,
                 },
             )
 
@@ -358,6 +395,8 @@ async def handle_live_websocket(websocket: WebSocket) -> None:
                 exc = task.exception()
                 if exc and not isinstance(exc, WebSocketDisconnect):
                     raise exc
+        finally:
+            await session_cm.__aexit__(None, None, None)
     except WebSocketDisconnect:
         logger.info("Client WebSocket disconnected")
     except Exception as exc:
