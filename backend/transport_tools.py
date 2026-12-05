@@ -225,19 +225,114 @@ async def _geocode_onemap(query: str, token: str) -> dict[str, Any]:
     }
 
 
-def _extract_stop_code(stop_obj: dict[str, Any] | None) -> str | None:
-    """Extract a 5-digit Singapore bus stop code from a OneMap leg endpoint."""
-    if not isinstance(stop_obj, dict):
+_MRT_NEAREST_BUS_STOP: dict[str, str] = {
+    "CC24": "18331",
+    "KENT RIDGE": "18331",
+    "NS22": "09048",
+    "TE14": "09048",
+    "ORCHARD": "09048",
+    "NS9": "46009",
+    "TE2": "46009",
+    "WOODLANDS": "46009",
+    "NS27": "03391",
+    "TE20": "03391",
+    "CC33": "03391",
+    "MARINA BAY": "03391",
+    "NS17": "53231",
+    "CC15": "53231",
+    "BISHAN": "53231",
+    "CC27": "15141",
+    "LABRADOR PARK": "15141",
+    "NS1": "28009",
+    "EW24": "28009",
+    "JURONG EAST": "28009",
+    "NE17": "65009",
+    "PUNGGOL": "65009",
+    "NE18": "65259",
+    "PUNGGOL COAST": "65259",
+    "EW8": "81111",
+    "CC9": "81111",
+    "PAYA LEBAR": "81111",
+    "NS26": "03019",
+    "EW14": "03019",
+    "RAFFLES PLACE": "03019",
+    "NS25": "04167",
+    "EW13": "04167",
+    "CITY HALL": "04167",
+    "NS24": "08057",
+    "NE6": "08057",
+    "CC1": "08057",
+    "DHOBY GHAUT": "08057",
+    "EW12": "01113",
+    "DT14": "01113",
+    "BUGIS": "01113",
+    "EW16": "05019",
+    "NE3": "05019",
+    "TE17": "05019",
+    "OUTRAM PARK": "05019",
+    "NE1": "14141",
+    "CC29": "14141",
+    "HARBOURFRONT": "14141",
+    "EW2": "75009",
+    "DT32": "75009",
+    "TAMPINES": "75009",
+}
+
+
+def _extract_stop_code(
+    stop_obj: dict[str, Any] | None, leg_mode: str = "BUS"
+) -> str | None:
+    """Extract a 5-digit numeric Singapore bus stop code from a BUS leg endpoint."""
+    if leg_mode != "BUS" or not isinstance(stop_obj, dict):
         return None
     stop_code = stop_obj.get("stopCode")
-    if stop_code:
-        return str(stop_code)
+    if stop_code is not None:
+        candidate = str(stop_code).strip()
+        if candidate.isdigit() and len(candidate) == 5:
+            return candidate
     stop_id = stop_obj.get("stopId")
     if isinstance(stop_id, str) and ":" in stop_id:
-        candidate = stop_id.split(":")[-1]
+        candidate = stop_id.split(":")[-1].strip()
         if candidate.isdigit() and len(candidate) == 5:
             return candidate
     return None
+
+
+async def _resolve_bus_stop_code(raw_code: str) -> tuple[str | None, str | None]:
+    """Resolve a raw stop code or MRT station code/name to the nearest 5-digit bus stop code."""
+    cleaned = str(raw_code).strip()
+    if cleaned.isdigit() and len(cleaned) == 5:
+        return cleaned, None
+
+    upper_key = cleaned.upper().replace(" MRT", "").strip()
+    if upper_key in _MRT_NEAREST_BUS_STOP:
+        return _MRT_NEAREST_BUS_STOP[upper_key], cleaned
+
+    try:
+        token = await _get_onemap_token()
+        geo = await _geocode_onemap(f"{cleaned} MRT", token)
+        lat, lng = geo.get("latitude"), geo.get("longitude")
+        if lat and lng:
+            client = get_http_client()
+            resp = await client.get(
+                "https://www.onemap.gov.sg/api/public/nearby/busStops",
+                headers={"Authorization": token},
+                params={
+                    "latitude": lat,
+                    "longitude": lng,
+                    "radius_in_meters": 400,
+                },
+            )
+            if resp.is_success:
+                stops = resp.json()
+                if isinstance(stops, list) and stops:
+                    first_id = str(stops[0].get("id", "")).strip()
+                    if first_id.isdigit() and len(first_id) == 5:
+                        return first_id, cleaned
+    except Exception as exc:
+        logger.warning("Failed to resolve nearest bus stop for '%s': %s", raw_code, exc)
+
+    return None, cleaned
 
 
 async def get_alternative_route(
@@ -297,8 +392,8 @@ async def get_alternative_route(
         for leg in itin.get("legs", []) or []:
             from_info = leg.get("from", {}) or {}
             to_info = leg.get("to", {}) or {}
-            stop_code = _extract_stop_code(from_info)
             leg_mode = leg.get("mode", "WALK")
+            stop_code = _extract_stop_code(from_info, leg_mode)
 
             if leg_mode == "BUS" and stop_code:
                 boarding_stop_codes.append(stop_code)
@@ -348,7 +443,19 @@ async def get_bus_arrivals(
             "error": "LTA_ACCOUNT_KEY is not configured.",
         }
 
-    params: dict[str, str] = {"BusStopCode": str(bus_stop_code).strip()}
+    resolved_code, resolved_from = await _resolve_bus_stop_code(bus_stop_code)
+    if not resolved_code:
+        return {
+            "bus_stop_code": bus_stop_code,
+            "services": [],
+            "checked_at": now_sgt.isoformat(),
+            "error": (
+                f"'{bus_stop_code}' is not a valid 5-digit bus stop code and no "
+                "nearby bus stop could be resolved."
+            ),
+        }
+
+    params: dict[str, str] = {"BusStopCode": resolved_code}
     if service_no:
         params["ServiceNo"] = str(service_no).strip()
 
@@ -398,11 +505,14 @@ async def get_bus_arrivals(
             }
         )
 
-    return {
-        "bus_stop_code": payload.get("BusStopCode", bus_stop_code),
+    result: dict[str, Any] = {
+        "bus_stop_code": payload.get("BusStopCode", resolved_code),
         "services": services_out,
         "checked_at": now_sgt.isoformat(),
     }
+    if resolved_from:
+        result["resolved_from"] = resolved_from
+    return result
 
 
 async def check_weather(planning_area: str) -> dict[str, Any]:

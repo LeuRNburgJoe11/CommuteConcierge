@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Clock,
   CloudRain,
+  Eye,
   Footprints,
   Languages,
   Mic,
@@ -244,6 +245,9 @@ export function App() {
   const [crowdDelayMins, setCrowdDelayMins] = useState(15);
   const [crowdNote, setCrowdNote] = useState("");
   const [crowdBusy, setCrowdBusy] = useState(false);
+
+  // Elderly & Visually Impaired (High-Contrast Large-Print) Mode
+  const [seniorMode, setSeniorMode] = useState(false);
 
   // Demo Control Drawer state (collapsed by default)
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -619,7 +623,17 @@ export function App() {
   const rainyAlert = isRainyForecast(weather?.forecast);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div
+      className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col ${
+        seniorMode ? "senior-mode" : ""
+      }`}
+    >
+      {/* Screen-reader live region for visually impaired commuters */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {turns.length > 0 && turns[turns.length - 1].role === "assistant"
+          ? turns[turns.length - 1].text
+          : ""}
+      </div>
       {/* Top Status Bar (Responsive flex-wrap prevents right-side clipping) */}
       <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col gap-2">
@@ -685,6 +699,31 @@ export function App() {
                 />
                 <span>{isDisrupted ? "MRT Disrupted" : "MRT Normal"}</span>
               </div>
+
+              {/* Elderly & Visually Impaired Mode Toggle */}
+              <button
+                type="button"
+                aria-pressed={seniorMode}
+                onClick={() => {
+                  const next = !seniorMode;
+                  setSeniorMode(next);
+                  if (next && isConnected) {
+                    sendControl({
+                      type: "text",
+                      text: "Accessibility mode enabled: please speak slightly slower, use clear step-by-step directions, and read bus numbers and arrival times clearly.",
+                    });
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  seniorMode
+                    ? "bg-amber-400 text-slate-950 border-amber-300 font-bold"
+                    : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+                }`}
+                title="Toggle High-Contrast Large-Print & Voice-Guided Accessibility Mode"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Senior / Low-Vision</span>
+              </button>
 
               {/* Demo Controls Toggle */}
               <button

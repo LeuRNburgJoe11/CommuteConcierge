@@ -56,3 +56,43 @@
 .animate-dash-flow {
   animation: dash-flow 1.1s linear infinite;
 }
+
+/* Elderly & Visually Impaired (High-Contrast Large-Print) Mode */
+.senior-mode {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  font-size: 1.125rem;
+}
+
+.senior-mode section,
+.senior-mode header {
+  background-color: #090d16 !important;
+  border-color: #facc15 !important;
+  border-width: 2px !important;
+}
+
+.senior-mode p,
+.senior-mode span,
+.senior-mode label {
+  line-height: 1.55;
+}
+
+.senior-mode .text-xs {
+  font-size: 0.95rem !important;
+}
+
+.senior-mode .text-\[11px\],
+.senior-mode .text-\[10px\] {
+  font-size: 0.85rem !important;
+}
+
+.senior-mode button {
+  min-height: 44px;
+}
+
+.senior-mode button:focus-visible,
+.senior-mode input:focus-visible,
+.senior-mode select:focus-visible {
+  outline: 3px solid #facc15 !important;
+  outline-offset: 2px;
+}
