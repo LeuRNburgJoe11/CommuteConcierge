@@ -196,11 +196,12 @@ async def _get_onemap_token() -> str:
     return str(token)
 
 
-async def _geocode_onemap(query: str) -> dict[str, Any]:
+async def _geocode_onemap(query: str, token: str) -> dict[str, Any]:
     """Geocode a Singapore place name, postal code, or MRT station via OneMap."""
     client = get_http_client()
     resp = await client.get(
         ONEMAP_SEARCH_URL,
+        headers={"Authorization": token},
         params={
             "searchVal": query,
             "returnGeom": "Y",
@@ -245,10 +246,10 @@ async def get_alternative_route(
     """Calculate public transport routes between origin and destination via OneMap."""
     normalized_mode = "BUS" if mode.strip().lower() == "bus" else "TRANSIT"
     try:
-        token, origin_geo, dest_geo = await asyncio.gather(
-            _get_onemap_token(),
-            _geocode_onemap(origin),
-            _geocode_onemap(destination),
+        token = await _get_onemap_token()
+        origin_geo, dest_geo = await asyncio.gather(
+            _geocode_onemap(origin, token),
+            _geocode_onemap(destination, token),
         )
 
         now_sgt = _now_sgt()
